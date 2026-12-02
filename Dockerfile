@@ -1,10 +1,10 @@
-# Majestic Hub требует Node.js 22.5+ (используется встроенный node:sqlite)
+# Majestic Hub требует Node.js 22.13+ (используется встроенный node:sqlite)
 
 # ---------- Этап 1: сборка стилей Tailwind (dev-зависимости остаются только здесь) ----------
 FROM node:22-slim AS build
 WORKDIR /app
 COPY package*.json ./
-RUN npm install --no-audit --no-fund
+RUN npm ci --no-audit --no-fund
 COPY tailwind.config.js ./
 COPY src ./src
 RUN mkdir -p public && npm run build:css
@@ -16,7 +16,7 @@ WORKDIR /app
 
 # Сначала зависимости — этот слой кэшируется, пока не меняется package.json
 COPY package*.json ./
-RUN npm install --omit=dev --no-audit --no-fund
+RUN npm ci --omit=dev --no-audit --no-fund
 
 COPY . .
 COPY --from=build /app/public/app.css ./public/app.css
@@ -28,7 +28,7 @@ RUN node --disable-warning=ExperimentalWarning db/init.js \
 # Принцип наименьших привилегий: приложение работает не от root
 USER node
 
-ENV PORT=3000
+ENV PORT=3000 HOST=0.0.0.0
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s CMD node -e "fetch('http://localhost:'+process.env.PORT+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 CMD ["node", "--disable-warning=ExperimentalWarning", "src/server.js"]

@@ -11,20 +11,20 @@ const asset = (p) => `${(process.env.ASSETS_BASE_URL || '/assets').replace(/\/$/
 const C = {
   card: 'rounded-2xl border border-white/15 p-6',
   cardHover: 'block rounded-2xl border border-white/15 p-6 transition hover:border-pink/70 hover:bg-white/[0.03]',
-  btn: 'inline-block cursor-pointer rounded-xl bg-pink px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-pink-600',
+  btn: 'inline-block cursor-pointer rounded-xl bg-pink-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-pink-700',
   ghost: 'inline-block cursor-pointer rounded-xl border border-white/20 px-4 py-2 text-sm font-semibold text-white transition hover:bg-white/10',
-  input: 'mt-1 w-full rounded-xl border border-white/20 bg-transparent px-4 py-2.5 text-sm text-white outline-none placeholder:text-white/40 focus:border-pink',
+  input: 'mt-1 w-full rounded-xl border border-white/20 bg-transparent px-4 py-2.5 text-sm text-white outline-none placeholder:text-white/60 focus:border-pink',
   label: 'mb-4 block text-sm font-medium text-white/80',
   h1: 'mb-3 text-3xl font-extrabold md:text-4xl',
-  mute: 'text-sm text-white/50',
+  mute: 'text-sm text-white/60',
   row: 'flex flex-wrap items-center justify-between gap-3 border-b border-white/10 py-4 last:border-0',
   tag: 'inline-block rounded-full bg-white/10 px-3 py-0.5 text-xs text-white/70',
   tagOk: 'inline-block rounded-full bg-emerald-500/15 px-3 py-0.5 text-xs text-emerald-400',
   tagWarn: 'inline-block rounded-full bg-pink/15 px-3 py-0.5 text-xs text-pink',
   tagErr: 'inline-block rounded-full bg-red-500/15 px-3 py-0.5 text-xs text-red-400',
-  badge: 'ml-2 rounded-full bg-pink px-2 py-0.5 align-middle text-[10px] font-bold uppercase text-white',
+  badge: 'ml-2 rounded-full bg-pink-600 px-2 py-0.5 align-middle text-[10px] font-bold uppercase text-white',
   chip: 'rounded-full border border-white/15 px-4 py-1.5 text-sm text-white/70 transition hover:bg-white/10',
-  chipOn: 'rounded-full border border-pink bg-pink px-4 py-1.5 text-sm font-semibold text-white',
+  chipOn: 'rounded-full border border-pink bg-pink-600 px-4 py-1.5 text-sm font-semibold text-white',
 };
 
 const ICONS = {
@@ -47,7 +47,7 @@ const icon = (n, cls = 'h-5 w-5') => `<svg class="${cls}" viewBox="0 0 24 24" fi
 const NAV = [['/guides', 'Гайды'], ['/calc', 'Калькулятор'], ['/orgs', 'Организации'], ['/characters', 'Персонажи']];
 const CATALOGS = [['/catalog/realties', 'Недвижимость', 'home'], ['/catalog/businesses', 'Бизнесы', 'case'], ['/catalog/vehicles', 'Транспорт', 'car'], ['/jobs', 'Работы', 'tools'], ['/servers', 'Серверы', 'server']];
 
-const SITE_URL = () => (process.env.SITE_URL || 'https://example.com').replace(/\/$/, '');
+const SITE_URL = () => (process.env.SITE_URL || `http://localhost:${Number(process.env.PORT) || 3000}`).replace(/\/$/, '');
 const DEFAULT_DESC = 'Majestic Hub — вики-помощник игрока Majestic RP: гайды, каталоги цен, калькулятор окупаемости бизнеса, организации и серверы.';
 
 function layout({ title, body, user, path = '/', msg, images = {}, description, noindex = false, canonical }) {
@@ -63,18 +63,18 @@ function layout({ title, body, user, path = '/', msg, images = {}, description, 
 <meta name="theme-color" content="#1d1d1d"><title>${esc(title)} — Majestic Hub</title>
 <meta name="description" content="${esc(desc)}">${noindex ? '\n<meta name="robots" content="noindex, nofollow">' : `\n<link rel="canonical" href="${esc(SITE_URL() + (canonical ?? path))}">`}
 <meta property="og:title" content="${esc(title)} — Majestic Hub"><meta property="og:type" content="website"><meta property="og:url" content="${esc(SITE_URL() + (canonical ?? path))}"><meta property="og:image" content="${esc(SITE_URL() + '/assets/site/logo.png')}"><meta property="og:image:alt" content="Логотип Majestic Hub"><meta property="og:description" content="${esc(desc)}"><meta property="og:site_name" content="Majestic Hub">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="icon" href="${logo}"><link rel="stylesheet" href="/app.css"></head>
 <body class="min-h-screen bg-ink font-sans text-white antialiased">
+<a class="sr-only focus:not-sr-only focus:inline-block focus:p-3" href="#main-content">К содержимому</a>
 <header class="mx-auto flex max-w-[1180px] flex-wrap items-center gap-x-5 gap-y-3 px-6 py-6">
- <a href="/" class="flex items-center gap-2"><img src="${logo}" alt="Majestic" width="120" height="31" class="h-8 w-auto"><span class="rounded-md bg-pink px-2 py-0.5 text-[11px] font-extrabold italic tracking-wide">ВИКИ</span></a>
+ <a href="/" class="flex items-center gap-2"><img src="${logo}" alt="Majestic" width="120" height="31" class="h-8 w-auto"><span class="rounded-md bg-pink-600 px-2 py-0.5 text-[11px] font-extrabold italic tracking-wide">ВИКИ</span></a>
  <nav class="flex flex-wrap items-center gap-1">
   <details class="relative"><summary class="flex cursor-pointer list-none items-center gap-1 rounded-lg px-3 py-2 text-sm font-semibold text-white/60 transition hover:text-white">Каталоги <span class="text-[10px]">▾</span></summary>
    <div class="absolute left-0 z-20 mt-2 w-56 rounded-2xl border border-white/15 bg-ink p-2 shadow-xl">${CATALOGS.map(([h, t, i]) => `<a href="${h}" class="flex items-center gap-3 rounded-xl px-3 py-2 text-sm text-white/80 hover:bg-white/10">${icon(i, 'h-4 w-4')}${t}</a>`).join('')}</div></details>
   ${NAV.map(([h, t]) => navLink(h, t)).join('')}${leader}</nav>
- <div class="ml-auto flex items-center gap-5 text-white/50"><span class="hidden items-center gap-4 text-sm md:flex">${icon('moon', 'h-4 w-4')}<span class="flex items-center gap-1">RU ${icon('globe', 'h-4 w-4')}</span></span>${auth}</div>
+ <div class="ml-auto flex items-center gap-5 text-white/60"><span class="hidden items-center gap-4 text-sm md:flex">${icon('moon', 'h-4 w-4')}<span class="flex items-center gap-1">RU ${icon('globe', 'h-4 w-4')}</span></span>${auth}</div>
 </header>
-<main class="mx-auto max-w-[1180px] px-6 pb-20">${msg ? `<div class="mb-6 rounded-xl bg-pink px-4 py-3 text-sm font-semibold">${esc(msg)}</div>` : ''}${body}</main>
+<main id="main-content" tabindex="-1" class="mx-auto max-w-[1180px] px-6 pb-20">${msg ? `<div class="mb-6 rounded-xl bg-pink-600 px-4 py-3 text-sm font-semibold">${esc(msg)}</div>` : ''}${body}</main>
 </body></html>`;
 }
 

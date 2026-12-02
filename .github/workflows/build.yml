@@ -10,6 +10,20 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: majestic
+          POSTGRES_PASSWORD: majestic_test
+          POSTGRES_DB: majestic_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U majestic -d majestic_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 15
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -21,13 +35,79 @@ jobs:
           cache: npm
 
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
 
-      - name: Run tests
+      - name: Build CSS
+        run: npm run build:css
+
+      - name: Test SQLite
         run: npm test
 
-  build:
+      - name: Test PostgreSQL
+        run: npm test
+        env:
+          TEST_DATABASE_URL: postgresql://majestic:majestic_test@127.0.0.1:5432/majestic_test
+
+  deploy-smoke:
     needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: deploy
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare local HTTPS
+        run: |
+          {
+            echo "SESSION_SECRET=$(openssl rand -hex 32)"
+            echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)"
+          } > .env
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 \
+            -subj '/CN=majestic-hub.localhost' \
+            -addext 'subjectAltName=DNS:majestic-hub.localhost' \
+            -keyout certs/majestic-hub.localhost-key.pem \
+            -out certs/majestic-hub.localhost.pem
+
+      - name: Run Docker Compose and verify nginx over HTTPS
+        run: |
+          docker compose config --quiet
+          docker compose up --build --wait --wait-timeout 180
+          mkdir -p evidence
+          docker compose ps --all | tee evidence/compose.txt
+          curl --silent --show-error --fail --resolve majestic-hub.localhost:80:127.0.0.1 \
+            -D evidence/redirect.txt -o /dev/null http://majestic-hub.localhost/
+          grep -E '^HTTP/[^ ]+ 301' evidence/redirect.txt
+          grep -i '^location: https://majestic-hub.localhost/' evidence/redirect.txt
+          curl --silent --show-error --fail \
+            --resolve majestic-hub.localhost:443:127.0.0.1 \
+            --cacert certs/majestic-hub.localhost.pem \
+            -D evidence/https-headers.txt https://majestic-hub.localhost/api/health | tee evidence/health.json
+          grep -i '^x-robots-tag: noindex' evidence/https-headers.txt
+          jq -e '.status == "ok" and .db == "postgres"' evidence/health.json
+          curl --silent --show-error --fail \
+            --resolve majestic-hub.localhost:443:127.0.0.1 \
+            --cacert certs/majestic-hub.localhost.pem \
+            https://majestic-hub.localhost/sitemap.xml > evidence/sitemap.xml
+          grep -F '<loc>https://majestic-hub.localhost/' evidence/sitemap.xml
+
+      - name: Save verification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: docker-compose-https
+          path: deploy/evidence/
+          if-no-files-found: ignore
+
+      - name: Stop Compose
+        if: always()
+        run: |
+          docker compose logs --no-color --tail 100
+          docker compose down --volumes
+
+  build:
+    needs: deploy-smoke
     runs-on: ubuntu-latest
     permissions:
       contents: read

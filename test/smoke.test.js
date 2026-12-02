@@ -5,18 +5,21 @@ const { test, before, after } = require('node:test');
 const assert = require('node:assert');
 const { spawn, spawnSync } = require('node:child_process');
 const path = require('node:path');
+const { once } = require('node:events');
 const fs = require('node:fs');
 const os = require('node:os');
 
 const root = path.join(__dirname, '..');
-const dbPath = path.join(os.tmpdir(), `majestic-test-${process.pid}.db`);
-const env = { ...process.env, DB_PATH: dbPath, PORT: '3999', SESSION_SECRET: 'test-secret' };
+const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'majestic-test-'));
+const dbPath = path.join(tempDir, 'majestic.db');
+const env = { ...process.env, DB_PATH: dbPath, DATABASE_URL: process.env.TEST_DATABASE_URL || '', HOST: '127.0.0.1', SITE_URL: 'http://localhost:3999', PORT: '3999', SESSION_SECRET: 'test-secret' };
 const flags = ['--disable-warning=ExperimentalWarning'];
 const base = 'http://localhost:3999';
 let server;
 
 before(async () => {
-  const init = spawnSync('node', [...flags, 'db/init.js'], { cwd: root, env });
+  const setup = env.DATABASE_URL ? 'scripts/supabase-setup.js' : 'db/init.js';
+  const init = spawnSync('node', [...flags, setup], { cwd: root, env });
   assert.strictEqual(init.status, 0, init.stderr.toString());
   server = spawn('node', [...flags, 'src/server.js'], { cwd: root, env });
   for (let i = 0; i < 50; i++) {
@@ -25,10 +28,19 @@ before(async () => {
   }
   throw new Error('Сервер не запустился');
 });
-after(() => { server?.kill(); fs.rmSync(dbPath, { force: true }); });
+after(async () => {
+  if (server && server.exitCode === null && server.signalCode === null) {
+    const exit = once(server, 'exit');
+    server.kill();
+    await exit;
+  }
+  fs.rmSync(tempDir, { recursive: true, force: true });
+});
 
 test('API здоровья отвечает ok', async () => {
-  assert.strictEqual((await (await fetch(base + '/api/health')).json()).status, 'ok');
+  const health = await (await fetch(base + '/api/health')).json();
+  assert.strictEqual(health.status, 'ok');
+  assert.strictEqual(health.db, env.DATABASE_URL ? 'postgres' : 'sqlite');
 });
 test('данные вики: 72 позиции каталога, 109 статей, 20 серверов', async () => {
   assert.strictEqual((await (await fetch(base + '/api/catalog')).json()).length, 72);
@@ -103,5 +115,13 @@ test('уровни заголовков не пропускаются (h1 → h2
     const levels = [...(await r.text()).matchAll(/<h([1-6])[ >]/g)].map((m) => +m[1]);
     assert.strictEqual(levels.filter((l) => l === 1).length, 1, `${p}: должен быть один h1`);
     levels.reduce((prev, l) => { assert.ok(l <= prev + 1, `${p}: пропущен уровень h${prev + 1}`); return l; }, 0);
+  }
+});
+
+test('страницы в sitemap ссылаются на собственный канонический URL', async () => {
+  for (const path of ['/category/1', '/posts/sistema-otdelov', '/catalog/businesses', '/orgs/frakciya-gov']) {
+    const response = await fetch(base + path);
+    assert.ok(response.ok, path);
+    assert.ok((await response.text()).includes(`<link rel="canonical" href="${base + path}">`), path);
   }
 });

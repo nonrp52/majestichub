@@ -9,15 +9,15 @@ const url = process.env.DATABASE_URL;
 let impl;
 
 if (url) {
-  let Pool, types;
-  try { ({ Pool, types } = require('pg')); } catch { console.error('Для Supabase нужен пакет pg: выполните npm install'); process.exit(1); }
+  const { types } = require('pg');
+  const { postgresPool } = require('../db/postgres');
   // Возвращаем числа и даты в том же виде, что и SQLite
   types.setTypeParser(20, (v) => parseInt(v, 10));
   types.setTypeParser(1700, (v) => parseFloat(v));
   types.setTypeParser(1082, (v) => v);
   types.setTypeParser(1114, (v) => v);
   types.setTypeParser(1184, (v) => new Date(v).toISOString());
-  const pool = new Pool({ connectionString: url, ssl: { rejectUnauthorized: false }, max: 5 });
+  const pool = postgresPool();
   const conv = (sql) => { let i = 0; return sql.replace(/\?/g, () => `$${++i}`).replace(/\bLIKE\b/g, 'ILIKE'); };
   const make = (exec) => ({
     q: async (sql, ...p) => (await exec(conv(sql), p)).rows,
