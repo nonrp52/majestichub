@@ -1,62 +1,42 @@
-# Репетиция деплоя Majestic Hub (практическая работа 18)
-
-Проект разворачивается на своём компьютере «как на сервере»: продакшен-сборка, контейнеры, nginx, HTTPS и домен `majestic-hub.localhost`. В интернет не публикуется (152-ФЗ: в БД есть данные пользователей).
+# Практическое занятие 18 · Репетиция деплоя Majestic Hub
 
 ## Архитектура
+
+```mermaid
+flowchart LR
+  Browser["Браузер · loopback"] -->|"HTTP 80 → HTTPS 443"| Nginx["nginx"]
+  Nginx -->|"HTTP 3000 · сеть Compose"| App["Node.js · сервер и HTML"]
+  App -->|"TCP 5432 · сеть Compose"| DB[("PostgreSQL · постоянный том")]
+  Migrate["Одноразовый запуск миграции"] --> DB
 ```
-Браузер ──HTTPS 443──▶ nginx (единственный порт наружу, 127.0.0.1)
- (HTTP 80 → 301 на HTTPS)    │  proxy_pass, X-Forwarded-*
-                             ▼
-                        app (Node.js 22, :3000, внутри сети Compose)
-                             │
-                             ▼
-              БД: демо-SQLite в образе  ИЛИ  Supabase (PostgreSQL) по DATABASE_URL
-```
-Вариант архитектуры — «фуллстек-приложение на Node.js (сервер и страницы в одном проекте)»: сервисы `app` и `nginx`.
 
-## Сервисы
-| Сервис | Технология | Внутренний порт | Продакшен-сервер |
-|---|---|---|---|
-| app | Node.js 22, собственный HTTP-сервер (`src/server.js`), Tailwind CSS (собирается на этапе сборки) | 3000 (наружу не открыт) | сам Node.js (`node src/server.js`), запуск от пользователя `node` |
-| nginx | nginx 1.30-alpine | 80, 443 (на `127.0.0.1`) | nginx |
-| БД | SQLite (демо, внутри образа) / Supabase PostgreSQL | — / внешний | — |
+Compose ждёт готовности PostgreSQL, завершения миграции и ответа приложения на проверку доступности. Порты nginx опубликованы только на `127.0.0.1`. Проект разворачивается локально.
 
-## Переменные окружения и секреты (только имена)
-`SESSION_SECRET` (обязательна), `DATABASE_URL` (опционально, Supabase), `ASSETS_BASE_URL`, `SITE_URL`, `PORT`, `NODE_ENV`.
-Хранятся в `deploy/.env` (шаблон — `deploy/.env.example`), в репозиторий и в образ не попадают (`.gitignore`, `.dockerignore`). Секреты GitHub Actions: используется только автоматический `GITHUB_TOKEN`.
+## Запуск в PowerShell
 
-## Запуск и остановка
-```bash
-# один раз: локальный сертификат (https://github.com/FiloSottile/mkcert)
+В каталоге `deploy`, при запущенном Docker Desktop и установленном [mkcert](https://github.com/FiloSottile/mkcert):
+
+```powershell
+if (!(Test-Path .env)) {
+  $sessionSecret = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).ToLower()
+  $postgresPassword = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(24)).ToLower()
+  "SESSION_SECRET=$sessionSecret", "POSTGRES_PASSWORD=$postgresPassword" |
+    Set-Content -Encoding ascii .env
+}
 mkcert -install
-cd deploy/certs
-mkcert -cert-file majestic-hub.localhost.pem -key-file majestic-hub.localhost-key.pem majestic-hub.localhost
-cd ..
-cp .env.example .env            # задайте SESSION_SECRET
-
-docker compose up --build -d    # сборка и запуск
-docker compose ps               # оба сервиса Up (app — healthy)
-docker compose logs app         # журнал
-docker compose down             # остановка
+mkcert -cert-file certs/majestic-hub.localhost.pem -key-file certs/majestic-hub.localhost-key.pem majestic-hub.localhost
+docker compose up --build -d
+docker compose ps -a
+curl.exe -I http://majestic-hub.localhost/
+curl.exe -i https://majestic-hub.localhost/api/health
 ```
-Откройте `https://majestic-hub.localhost` (демо-вход: `tony` / `demo1234`). Имя домена должно совпадать в трёх местах: команда `mkcert`, `server_name` и пути `ssl_certificate*` в `nginx/nginx.conf`.
 
-## Скриншоты (сделайте на своём компьютере и сохраните в `deploy/screenshots/`)
-- [ ] вывод `docker compose ps`;
-- [ ] страница `https://majestic-hub.localhost` с замком в адресной строке;
-- [ ] вкладка Network: запрос к `/api/health` и заголовки ответа (видны `X-Robots-Tag: noindex, nofollow`);
-- [ ] список контейнеров в Docker Desktop с портами;
-- [ ] успешный workflow GitHub Actions (дополнительное задание: публикация образа в GHCR).
+Для приведённого генератора секретов используйте PowerShell 7. В Windows PowerShell 5.1 можно создать `.env` из `.env.example` и указать две случайные hex-строки. Для проверки откройте `https://majestic-hub.localhost`. Демо-вход `tony / demo1234`. Остановить сервисы можно через `docker compose down`, данные БД останутся в томе. Файлы `.env` и сертификаты исключены из Git.
 
-## Ошибки и способы устранения
-| Ошибка | Причина | Решение |
-|---|---|---|
-| `SESSION_SECRET: задайте SESSION_SECRET в deploy/.env` | нет файла `deploy/.env` | `cp .env.example .env` и задать значение |
-| nginx не стартует: `cannot load certificate` | нет файлов в `deploy/certs` или имя не совпадает | выпустить сертификат `mkcert` с тем же именем, что в `nginx.conf` |
-| Браузер: «сертификат не защищён» | не выполнен `mkcert -install` / Firefox | `mkcert -install`, перезапустить Chrome/Edge |
-| Страницы без оформления | не собран `public/app.css` | сборка стилей выполняется на этапе 1 Dockerfile; локально — `npm install && npm run build:css` |
-| `npm ci` падает в сборке | `package-lock.json` не соответствует `package.json` | в Dockerfile и workflow используется `npm install`; обновите lock-файл командой `npm install` и закоммитьте |
-| Изменения кода не видны | образ не пересобран | `docker compose up --build -d` |
+Чтобы проверить опубликованный в GHCR образ, присвойте `MAJESTIC_IMAGE` имя образа и используйте `docker compose pull app migrate`, затем `docker compose up --no-build -d`.
 
-## Что изменить для публикации на реальном сервере
-Арендовать сервер/облако и зарегистрировать домен; заменить `*.localhost` и mkcert на настоящий сертификат (Let's Encrypt); задать `SITE_URL` реального сайта; секреты хранить в менеджере секретов/CI, а не в файле; БД размещать у российского провайдера и выполнить требования 152-ФЗ; закрыть всё, кроме портов 80/443; настроить доставку образа из GHCR на сервер (CD), мониторинг и резервные копии.
+## Фактическая проверка
+
+2 декабря 2026 года `docker compose config --quiet` подтвердил конфигурацию. Docker Desktop аварийно завершался при старте, Docker Engine не отвечал. Сборка и запуск комплекта контейнеров в этой среде остались непроверенными.
+
+Тот же сценарий проверен локально на nginx 1.30.8 и PostgreSQL 18.6 в Windows. Для проверки использованы порты 8093 и 8449. Подтверждены HTTP → HTTPS (301), TLS 1.3 с проверкой локального CA, API (200, `db=postgres`, `X-Robots-Tag`) и sitemap с правильным доменом. Результаты представлены в [выводе проверки](verification.txt), на [снимке сайта](screenshots/https-local.png) и в [заголовках API](screenshots/http-headers.png). Скриншоты работающих контейнеров относятся к запуску с доступным Docker Engine.

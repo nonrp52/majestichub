@@ -1,4 +1,8 @@
 -- Majestic Hub: реляционная схема (PostgreSQL / Supabase). Запуск: npm run db:supabase
+CREATE SCHEMA majestic_hub;
+REVOKE ALL ON SCHEMA majestic_hub FROM PUBLIC;
+SET LOCAL search_path TO majestic_hub;
+
 -- Справочные данные (серверы, категории и статьи вики, фракции, цены каталога) взяты с wiki.majestic-rp.ru.
 
 CREATE TABLE users (
@@ -186,6 +190,26 @@ CREATE INDEX idx_departments_org   ON departments(organization_id);
 CREATE INDEX idx_memberships_org   ON memberships(organization_id);
 
 -- Прямой доступ через публичный REST API Supabase закрыт: приложение подключается по DATABASE_URL (роль postgres обходит RLS)
+ALTER TABLE users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE servers ENABLE ROW LEVEL SECURITY;
+ALTER TABLE site_images ENABLE ROW LEVEL SECURITY;
+ALTER TABLE organizations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE departments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE characters ENABLE ROW LEVEL SECURITY;
+ALTER TABLE memberships ENABLE ROW LEVEL SECURITY;
+ALTER TABLE applications ENABLE ROW LEVEL SECURITY;
+ALTER TABLE catalog_categories ENABLE ROW LEVEL SECURITY;
+ALTER TABLE catalog_items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE properties ENABLE ROW LEVEL SECURITY;
+ALTER TABLE transactions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE calculations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE guide_categories ENABLE ROW LEVEL SECURITY;
+ALTER TABLE guides ENABLE ROW LEVEL SECURITY;
+ALTER TABLE jobs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE user_events ENABLE ROW LEVEL SECURITY;
+
+-- SQL выполняется только сервером. RLS защищает таблицы при выдаче прав другим ролям.
 ALTER TABLE users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE servers ENABLE ROW LEVEL SECURITY;
 ALTER TABLE site_images ENABLE ROW LEVEL SECURITY;

@@ -19,5 +19,7 @@ docs/
 deploy/
 Скрины_64-66/
 скрины/
-supabase/
 .DS_Store
+
+public/app.css
+#U*/

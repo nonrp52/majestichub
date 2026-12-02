@@ -4,7 +4,7 @@
   "description": "Majestic Hub — вики-помощник игрока Majestic RP: гайды, каталоги, калькулятор, организации",
   "private": true,
   "engines": {
-    "node": ">=22.5"
+    "node": ">=22.13"
   },
   "scripts": {
     "db:init": "node --disable-warning=ExperimentalWarning db/init.js",

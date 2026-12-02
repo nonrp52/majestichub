@@ -8,7 +8,10 @@ const V = require('./views');
 const { esc, money, num, dateRu, plural, asset, C, icon, CATALOGS, layout, statusRu, kindRu } = V;
 
 const PORT = Number(process.env.PORT) || 3000;
+const HOST = process.env.HOST || '127.0.0.1';
 const PER_PAGE = 10;
+const PRIVATE_PATHS = new Set(['/applications', '/characters', '/leader']);
+const SECURE_COOKIE = V.SITE_URL().startsWith('https://') ? '; Secure' : '';
 const { q, one, run, insert, tx } = D;
 const routes = [];
 const route = (method, pattern, handler) => routes.push({ method, re: new RegExp('^' + pattern.replace(/:(\w+)/g, '(?<$1>[^/]+)') + '$'), handler });
@@ -27,16 +30,20 @@ async function images() {
   return imgCache.v;
 }
 async function render(ctx, { title, body, path: p = '/', description, noindex, canonical }, status = 200) {
-  html(ctx.res, layout({ title, body, user: ctx.user, path: p, msg: ctx.msg, images: await images(), description, noindex: noindex || status === 404, canonical }), status);
+  html(ctx.res, layout({ title, body, user: ctx.user, path: p, msg: ctx.msg, images: await images(), description, noindex: noindex || status === 404 || PRIVATE_PATHS.has(ctx.url?.pathname), canonical: canonical ?? ctx.url?.pathname }), status);
 }
 const searchBox = (value = '', cls = '') => `<form action="/search" method="get" class="relative ${cls}"><span class="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-white/70">${icon('search')}</span><input name="q" value="${esc(value)}" placeholder="Поиск информации на сайте…" aria-label="Поиск" class="w-full rounded-2xl border border-white/20 bg-transparent py-3.5 pl-12 pr-4 text-sm font-medium outline-none placeholder:text-white/60 focus:border-pink"></form>`;
-const arrowLink = `<span class="text-white/40">${icon('link', 'h-4 w-4')}</span>`;
+const arrowLink = `<span class="text-white/60">${icon('link', 'h-4 w-4')}</span>`;
 
 async function categoryGrid(hl = 3) {
   const cats = await q('SELECT * FROM guide_categories ORDER BY sort_order');
+  const previews = await q(`SELECT category_id, slug, title, badge FROM (
+    SELECT category_id, slug, title, badge, ROW_NUMBER() OVER (PARTITION BY category_id ORDER BY sort_order, id) AS position
+    FROM guides WHERE status='published'
+  ) ranked WHERE position <= 3 ORDER BY category_id, position`);
   const cards = [];
   for (const c of cats) {
-    const first = await q("SELECT slug, title, badge FROM guides WHERE category_id=? AND status='published' ORDER BY sort_order LIMIT 3", c.id);
+    const first = previews.filter((guide) => guide.category_id === c.id);
     cards.push(`<div class="${C.card}"><h${hl} class="text-lg font-bold">${c.emoji} ${esc(c.name)}</h${hl}><p class="${C.mute} mb-3">${esc(c.subtitle)}</p>${first.map((a) => `<a class="block py-1 text-sm text-white/70 hover:text-pink" href="/posts/${a.slug}">${esc(a.title)}${a.badge ? `<span class="${C.badge}">${a.badge}</span>` : ''}</a>`).join('')}<a class="mt-3 inline-block text-sm font-semibold text-pink" href="/category/${c.id}">Развернуть список →</a></div>`);
   }
   return `<div class="grid gap-5 md:grid-cols-2 lg:grid-cols-3">${cards.join('')}</div>`;
@@ -46,15 +53,15 @@ async function categoryGrid(hl = 3) {
 route('GET', '/', async (ctx) => {
   const hints = await q("SELECT slug, title FROM guides WHERE views > 0 ORDER BY views DESC LIMIT 4");
   const tiles = [['/catalog/realties', 'home', 'Недвижимость', 'Полная информация о недвижимости'], ['/catalog/businesses', 'case', 'Бизнесы', 'Продвинутый вариант заработка'], ['/catalog/vehicles', 'car', 'Транспорт', 'Весь доступный транспорт'], ['/jobs', 'tools', 'Работы', 'Уровни доступа и условия работ'], ['/calc', 'calc', 'Калькулятор', 'Срок окупаемости бизнеса'], ['/orgs', 'flag', 'Организации', 'Фракции, отделы и заявки']];
-  render(ctx, { title: 'Главная', description: 'Вики-помощник игрока Majestic RP: 13 категорий гайдов, каталоги бизнесов, недвижимости и транспорта, работы, серверы и калькулятор окупаемости.', body: `
+  return render(ctx, { title: 'Главная', description: 'Вики-помощник игрока Majestic RP: 13 категорий гайдов, каталоги бизнесов, недвижимости и транспорта, работы, серверы и калькулятор окупаемости.', body: `
 <section class="relative mx-auto max-w-[900px] pb-10 pt-6 text-center">
  <h1 class="text-4xl font-extrabold">Общие категории</h1>
- <p class="mx-auto mt-6 max-w-md text-sm font-medium text-white/50">Здесь Вы можете найти любую информацию о проекте Majestic, его игровых системах и серверах</p>
+ <p class="mx-auto mt-6 max-w-md text-sm font-medium text-white/60">Здесь Вы можете найти любую информацию о проекте Majestic, его игровых системах и серверах</p>
  ${searchBox('', 'mx-auto mt-6 max-w-xl')}
- <div class="mx-auto mt-4 flex max-w-xl flex-wrap justify-center gap-x-4 gap-y-1 text-xs font-medium text-white/40">${hints.map((h) => `<a href="/posts/${h.slug}" class="hover:text-white">${esc(h.title)}</a>`).join('')}</div>
+ <div class="mx-auto mt-4 flex max-w-xl flex-wrap justify-center gap-x-4 gap-y-1 text-xs font-medium text-white/60">${hints.map((h) => `<a href="/posts/${h.slug}" class="hover:text-white">${esc(h.title)}</a>`).join('')}</div>
 </section>
-<a href="/servers" class="${C.cardHover} mt-4"><div class="flex items-start justify-between"><div class="flex items-center gap-3 text-xl font-bold">${icon('server')}Серверы</div>${arrowLink}</div><p class="mt-3 text-sm text-white/50">Список всех серверов Majestic РП</p></a>
-<div class="mt-5 grid gap-5 md:grid-cols-2">${tiles.map(([h, i, t, d]) => `<a href="${h}" class="${C.cardHover}"><div class="flex items-start justify-between"><div class="flex items-center gap-3 text-xl font-bold">${icon(i)}${t}</div>${arrowLink}</div><p class="mt-3 text-sm text-white/50">${d}</p></a>`).join('')}</div>
+<a href="/servers" class="${C.cardHover} mt-4"><div class="flex items-start justify-between"><div class="flex items-center gap-3 text-xl font-bold">${icon('server')}Серверы</div>${arrowLink}</div><p class="mt-3 text-sm text-white/60">Список всех серверов Majestic РП</p></a>
+<div class="mt-5 grid gap-5 md:grid-cols-2">${tiles.map(([h, i, t, d]) => `<a href="${h}" class="${C.cardHover}"><div class="flex items-start justify-between"><div class="flex items-center gap-3 text-xl font-bold">${icon(i)}${t}</div>${arrowLink}</div><p class="mt-3 text-sm text-white/60">${d}</p></a>`).join('')}</div>
 <h2 class="mb-5 mt-14 text-2xl font-extrabold">Гайды</h2>${await categoryGrid()}` });
 });
 
@@ -64,7 +71,7 @@ route('GET', '/category/:id', async (ctx) => {
   const c = await one('SELECT * FROM guide_categories WHERE id=?', Number(ctx.params.id));
   if (!c) return notFound(ctx, 'Категория');
   const list = await q("SELECT * FROM guides WHERE category_id=? AND status='published' ORDER BY sort_order", c.id);
-  render(ctx, { title: c.name, description: `Гайды категории «${c.name}»: ${c.subtitle}`, path: '/guides', body: `<a href="/guides" class="${C.mute} hover:text-white">← Все категории</a><h1 class="${C.h1} mt-3">${c.emoji} ${esc(c.name)}</h1><p class="${C.mute} mb-6">${esc(c.subtitle)}</p><div class="${C.card} py-2">${list.map((g) => `<div class="${C.row}"><div><a href="/posts/${g.slug}" class="font-semibold hover:text-pink">${esc(g.title)}</a>${g.badge ? `<span class="${C.badge}">${g.badge}</span>` : ''}${g.summary ? `<div class="${C.mute}">${esc(g.summary)}</div>` : ''}</div>${g.views ? `<span class="${C.mute}">${num(g.views)} ${plural(g.views, ['просмотр', 'просмотра', 'просмотров'])}</span>` : ''}</div>`).join('')}</div>` });
+  return render(ctx, { title: c.name, description: `Гайды категории «${c.name}»: ${c.subtitle}`, path: '/guides', body: `<a href="/guides" class="${C.mute} hover:text-white">← Все категории</a><h1 class="${C.h1} mt-3">${c.emoji} ${esc(c.name)}</h1><p class="${C.mute} mb-6">${esc(c.subtitle)}</p><div class="${C.card} py-2">${list.map((g) => `<div class="${C.row}"><div><a href="/posts/${g.slug}" class="font-semibold hover:text-pink">${esc(g.title)}</a>${g.badge ? `<span class="${C.badge}">${g.badge}</span>` : ''}${g.summary ? `<div class="${C.mute}">${esc(g.summary)}</div>` : ''}</div>${g.views ? `<span class="${C.mute}">${num(g.views)} ${plural(g.views, ['просмотр', 'просмотра', 'просмотров'])}</span>` : ''}</div>`).join('')}</div>` });
 });
 route('GET', '/posts/:slug', async (ctx) => {
   const g = await one("SELECT g.*, c.name cat, c.emoji FROM guides g JOIN guide_categories c ON c.id=g.category_id WHERE g.slug=? AND g.status='published'", ctx.params.slug);
@@ -72,20 +79,20 @@ route('GET', '/posts/:slug', async (ctx) => {
   const { html: text, toc } = V.md(g.body);
   const [prev, next, related] = [await one("SELECT slug, title FROM guides WHERE category_id=? AND sort_order<? ORDER BY sort_order DESC LIMIT 1", g.category_id, g.sort_order), await one("SELECT slug, title FROM guides WHERE category_id=? AND sort_order>? ORDER BY sort_order LIMIT 1", g.category_id, g.sort_order), await q("SELECT slug, title, views FROM guides WHERE category_id=? AND slug<>? AND status='published' ORDER BY views DESC LIMIT 4", g.category_id, g.slug)];
   const stub = g.body.startsWith('Подробное описание');
-  render(ctx, { title: g.title, description: g.summary || `Гайд Majestic RP: ${g.title}.`, path: '/guides', body: `<a href="/category/${g.category_id}" class="${C.mute} hover:text-white">← ${g.emoji} ${esc(g.cat)}</a>
+  return render(ctx, { title: g.title, description: g.summary || `Гайд Majestic RP: ${g.title}.`, path: '/guides', body: `<a href="/category/${g.category_id}" class="${C.mute} hover:text-white">← ${g.emoji} ${esc(g.cat)}</a>
 <h1 class="${C.h1} mt-3">${esc(g.title)}${g.badge ? `<span class="${C.badge}">${g.badge}</span>` : ''}</h1>
-<div class="mb-8 flex flex-wrap gap-5 text-sm text-white/50">${g.views ? `<span>${num(g.views)} ${plural(g.views, ['просмотр', 'просмотра', 'просмотров'])}</span>` : ''}${g.likes ? `<span>${g.likes} ${plural(g.likes, ['лайк', 'лайка', 'лайков'])}</span>` : ''}${g.published_at ? `<span>Публикация от ${dateRu(g.published_at)}</span>` : ''}</div>
+<div class="mb-8 flex flex-wrap gap-5 text-sm text-white/60">${g.views ? `<span>${num(g.views)} ${plural(g.views, ['просмотр', 'просмотра', 'просмотров'])}</span>` : ''}${g.likes ? `<span>${g.likes} ${plural(g.likes, ['лайк', 'лайка', 'лайков'])}</span>` : ''}${g.published_at ? `<span>Публикация от ${dateRu(g.published_at)}</span>` : ''}</div>
 <div class="grid gap-10 lg:grid-cols-[1fr_260px]"><article class="max-w-3xl">${g.summary ? `<p class="text-lg font-medium text-white/90">${esc(g.summary)}</p>` : ''}${stub ? `<div class="${C.card} my-4"><p class="text-white/70">${esc(g.body)}</p><a class="${C.btn} mt-4" href="${esc(g.source_url)}" rel="noopener">Открыть на Majestic Вики</a></div>` : text}
 <div class="mt-12 flex justify-between gap-4 border-t border-white/10 pt-6 text-sm">${prev ? `<a class="hover:text-pink" href="/posts/${prev.slug}">← ${esc(prev.title)}</a>` : '<span></span>'}${next ? `<a class="text-right hover:text-pink" href="/posts/${next.slug}">${esc(next.title)} →</a>` : ''}</div></article>
-<aside class="space-y-4 text-sm"><div class="${C.card} !p-5"><div class="text-xs font-semibold uppercase text-white/40">Категория</div><div class="mt-1 font-semibold">${g.emoji} ${esc(g.cat)}</div><div class="mt-4 text-xs font-semibold uppercase text-white/40">Время чтения</div><div class="mt-1 font-semibold">${g.reading_minutes} ${plural(g.reading_minutes, ['минута', 'минуты', 'минут'])}</div></div>
-${toc.length ? `<div class="${C.card} !p-5"><div class="mb-2 text-xs font-semibold uppercase text-white/40">Содержание статьи</div>${toc.map((t) => `<a class="block py-1 text-white/70 hover:text-pink" href="#${t.id}">${esc(t.title)}</a>`).join('')}</div>` : ''}
-${related.length ? `<div class="${C.card} !p-5"><div class="mb-2 text-xs font-semibold uppercase text-white/40">Похожие материалы</div>${related.map((r) => `<a class="block py-1 text-white/70 hover:text-pink" href="/posts/${r.slug}">${esc(r.title)}</a>`).join('')}</div>` : ''}
+<aside class="space-y-4 text-sm"><div class="${C.card} !p-5"><div class="text-xs font-semibold uppercase text-white/60">Категория</div><div class="mt-1 font-semibold">${g.emoji} ${esc(g.cat)}</div><div class="mt-4 text-xs font-semibold uppercase text-white/60">Время чтения</div><div class="mt-1 font-semibold">${g.reading_minutes} ${plural(g.reading_minutes, ['минута', 'минуты', 'минут'])}</div></div>
+${toc.length ? `<div class="${C.card} !p-5"><div class="mb-2 text-xs font-semibold uppercase text-white/60">Содержание статьи</div>${toc.map((t) => `<a class="block py-1 text-white/70 hover:text-pink" href="#${t.id}">${esc(t.title)}</a>`).join('')}</div>` : ''}
+${related.length ? `<div class="${C.card} !p-5"><div class="mb-2 text-xs font-semibold uppercase text-white/60">Похожие материалы</div>${related.map((r) => `<a class="block py-1 text-white/70 hover:text-pink" href="/posts/${r.slug}">${esc(r.title)}</a>`).join('')}</div>` : ''}
 <a class="${C.ghost} w-full text-center" href="${esc(g.source_url)}" rel="noopener">Источник на Majestic Вики</a></aside></div>` });
 });
 route('GET', '/search', async (ctx) => {
   const s = (ctx.query.get('q') || '').trim();
   const list = s ? await q("SELECT g.slug, g.title, g.summary, c.emoji, c.name cat FROM guides g JOIN guide_categories c ON c.id=g.category_id WHERE g.status='published' AND (g.title LIKE ? OR g.body LIKE ? OR g.summary LIKE ?) ORDER BY g.views DESC LIMIT 30", `%${s}%`, `%${s}%`, `%${s}%`) : [];
-  render(ctx, { title: 'Поиск', noindex: true, path: '/guides', body: `<h1 class="${C.h1}">Поиск по гайдам</h1>${searchBox(s, 'mb-8 max-w-xl')}<div class="${C.card} py-2">${list.map((g) => `<div class="${C.row}"><div><a href="/posts/${g.slug}" class="font-semibold hover:text-pink">${esc(g.title)}</a><div class="${C.mute}">${esc(g.summary || '')}</div></div><span class="${C.tag}">${g.emoji} ${esc(g.cat)}</span></div>`).join('') || `<p class="py-4 ${C.mute}">${s ? 'Ничего не найдено. Попробуйте другое слово.' : 'Введите запрос в строку поиска.'}</p>`}</div>` });
+  return render(ctx, { title: 'Поиск', noindex: true, path: '/guides', body: `<h1 class="${C.h1}">Поиск по гайдам</h1>${searchBox(s, 'mb-8 max-w-xl')}<div class="${C.card} py-2">${list.map((g) => `<div class="${C.row}"><div><a href="/posts/${g.slug}" class="font-semibold hover:text-pink">${esc(g.title)}</a><div class="${C.mute}">${esc(g.summary || '')}</div></div><span class="${C.tag}">${g.emoji} ${esc(g.cat)}</span></div>`).join('') || `<p class="py-4 ${C.mute}">${s ? 'Ничего не найдено. Попробуйте другое слово.' : 'Введите запрос в строку поиска.'}</p>`}</div>` });
 });
 
 // ---------- Каталоги: бизнесы, недвижимость, транспорт; работы; серверы ----------
@@ -99,27 +106,27 @@ route('GET', '/catalog/:slug', async (ctx) => {
   const args = type ? [c.id, type] : [c.id];
   const total = (await one(`SELECT COUNT(*) n FROM catalog_items WHERE ${where}`, ...args)).n;
   const pages = Math.max(1, Math.ceil(total / PER_PAGE));
-  const page = Math.min(pages, Math.max(1, Number(ctx.query.get('page')) || 1));
+  const page = Math.min(pages, Math.max(1, Math.trunc(Number(ctx.query.get('page'))) || 1));
   const items = await q(`SELECT * FROM catalog_items WHERE ${where} ORDER BY price ${sort === 'asc' ? 'ASC' : 'DESC'}, id DESC LIMIT ${PER_PAGE} OFFSET ${(page - 1) * PER_PAGE}`, ...args);
   const href = (o) => { const p = new URLSearchParams(); const v = { type, sort, page: 1, ...o }; for (const k of ['type', 'sort', 'page']) if (v[k]) p.set(k, v[k]); return `/catalog/${c.slug}?${p}`; };
   const cats = await q('SELECT slug, name FROM catalog_categories ORDER BY id');
-  render(ctx, { title: c.name, description: `Каталог Majestic RP «${c.name}»: цены, фильтры и сортировка по типу и стоимости.`, path: '/catalog', body: `<h1 class="${C.h1}">Каталог: ${esc(c.name.toLowerCase())}</h1>
+  return render(ctx, { title: c.name, description: `Каталог Majestic RP «${c.name}»: цены, фильтры и сортировка по типу и стоимости.`, path: '/catalog', body: `<h1 class="${C.h1}">Каталог: ${esc(c.name.toLowerCase())}</h1>
 <div class="mb-4 flex flex-wrap gap-2">${cats.map((k) => `<a href="/catalog/${k.slug}" class="${k.slug === c.slug ? C.chipOn : C.chip}">${esc(k.name)}</a>`).join('')}</div>
 <div class="mb-3 flex flex-wrap gap-2"><a href="${href({ type: '' })}" class="${type ? C.chip : C.chipOn}">Все типы</a>${types.map((t) => `<a href="${href({ type: t })}" class="${t === type ? C.chipOn : C.chip}">${esc(t)}</a>`).join('')}</div>
 <div class="mb-6 flex flex-wrap gap-2"><a href="${href({ sort: 'desc' })}" class="${sort === 'desc' ? C.chipOn : C.chip}">Сначала дорогие</a><a href="${href({ sort: 'asc' })}" class="${sort === 'asc' ? C.chipOn : C.chip}">Сначала дешёвые</a></div>
 <div class="${C.card} py-2">${items.map((i) => `<div class="${C.row}"><div><span class="font-semibold">${esc(i.name)}</span> <span class="${C.tag}">${esc(i.subtype)}</span><div class="${C.mute}">${esc(i.details || '')}</div></div><div class="flex items-center gap-4"><span class="font-bold text-pink">${money(i.price)}</span>${c.slug === 'businesses' ? `<a class="${C.ghost} !py-1.5" href="/calc?item=${i.id}">Посчитать</a>` : ''}</div></div>`).join('')}</div>
-<div class="mt-5 flex flex-wrap items-center gap-4 text-sm text-white/50"><span>Найдено ${total}</span><span>Страница ${page} из ${pages}</span>${page > 1 ? `<a class="${C.ghost} !py-1.5" href="${href({ page: page - 1 })}">Назад</a>` : ''}${page < pages ? `<a class="${C.ghost} !py-1.5" href="${href({ page: page + 1 })}">Вперёд</a>` : ''}</div>` });
+<div class="mt-5 flex flex-wrap items-center gap-4 text-sm text-white/60"><span>Найдено ${total}</span><span>Страница ${page} из ${pages}</span>${page > 1 ? `<a class="${C.ghost} !py-1.5" href="${href({ page: page - 1 })}">Назад</a>` : ''}${page < pages ? `<a class="${C.ghost} !py-1.5" href="${href({ page: page + 1 })}">Вперёд</a>` : ''}</div>` });
 });
 route('GET', '/jobs', async (ctx) => {
   const legal = ctx.query.get('legal') === '0' ? 0 : ctx.query.get('legal') === '1' ? 1 : null;
   const jobs = await q(`SELECT * FROM jobs ${legal === null ? '' : 'WHERE is_legal = ?'} ORDER BY is_legal DESC, min_level, name`, ...(legal === null ? [] : [legal]));
-  render(ctx, { title: 'Работы', description: 'Список работ Majestic RP с уровнем доступа и условиями открытия: легальные и нелегальные профессии.', path: '/jobs', body: `<h1 class="${C.h1}">Работы</h1><p class="${C.mute} mb-5">Работа открывается с нужного уровня или после 2 ранга на одной из работ предыдущего этапа. <a class="text-pink" href="/posts/professii">Подробнее в гайде</a></p>
+  return render(ctx, { title: 'Работы', description: 'Список работ Majestic RP с уровнем доступа и условиями открытия: легальные и нелегальные профессии.', path: '/jobs', body: `<h1 class="${C.h1}">Работы</h1><p class="${C.mute} mb-5">Работа открывается с нужного уровня или после 2 ранга на одной из работ предыдущего этапа. <a class="text-pink" href="/posts/professii">Подробнее в гайде</a></p>
 <div class="mb-6 flex flex-wrap gap-2"><a href="/jobs" class="${legal === null ? C.chipOn : C.chip}">Все</a><a href="/jobs?legal=1" class="${legal === 1 ? C.chipOn : C.chip}">Легальные</a><a href="/jobs?legal=0" class="${legal === 0 ? C.chipOn : C.chip}">Нелегальные</a></div>
 <div class="${C.card} py-2">${jobs.map((j) => `<div class="${C.row}"><div><a href="/posts/${j.guide_slug}" class="font-semibold hover:text-pink">${esc(j.name)}</a> <span class="${j.is_legal ? C.tagOk : C.tagErr}">${j.is_legal ? 'Легальная' : 'Нелегальная'}</span><div class="${C.mute}">${j.prerequisite ? 'Или 2 ранг: ' + esc(j.prerequisite) : 'Стартовая работа'}</div></div><span class="${C.tag}">с ${j.min_level} уровня</span></div>`).join('')}</div>` });
 });
 route('GET', '/servers', async (ctx) => {
   const list = await q('SELECT * FROM servers ORDER BY online DESC');
-  render(ctx, { title: 'Серверы', description: 'Серверы Majestic RP: текущий онлайн и даты открытия всех 20 игровых серверов.', path: '/servers', body: `<h1 class="${C.h1}">Серверы</h1><p class="${C.mute} mb-6">Функционал на всех серверах одинаковый — выбирайте по онлайну. Всего серверов: ${list.length}.</p><div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">${list.map((s) => `<div class="${C.card} flex items-center gap-4 !p-4"><img src="${asset(s.icon_path)}" alt="Эмблема сервера ${esc(s.name)}" width="48" height="48" class="h-12 w-12"><div><div class="font-bold">${esc(s.name)}</div><div class="text-sm text-emerald-400">${num(s.online)} онлайн</div><div class="${C.mute}">${s.opened_at ? 'Открыт ' + dateRu(s.opened_at) : 'Тестовый сервер'}</div></div></div>`).join('')}</div><p class="${C.mute} mt-5">Онлайн на ${dateRu(list[0]?.updated_at)}.</p>` });
+  return render(ctx, { title: 'Серверы', description: 'Серверы Majestic RP: текущий онлайн и даты открытия всех 20 игровых серверов.', path: '/servers', body: `<h1 class="${C.h1}">Серверы</h1><p class="${C.mute} mb-6">Функционал на всех серверах одинаковый — выбирайте по онлайну. Всего серверов: ${list.length}.</p><div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">${list.map((s) => `<div class="${C.card} flex items-center gap-4 !p-4"><img src="${asset(s.icon_path)}" alt="Эмблема сервера ${esc(s.name)}" width="48" height="48" class="h-12 w-12"><div><div class="font-bold">${esc(s.name)}</div><div class="text-sm text-emerald-400">${num(s.online)} онлайн</div><div class="${C.mute}">${s.opened_at ? 'Открыт ' + dateRu(s.opened_at) : 'Тестовый сервер'}</div></div></div>`).join('')}</div><p class="${C.mute} mt-5">Онлайн на ${dateRu(list[0]?.updated_at)}.</p>` });
 });
 
 // ---------- Калькулятор окупаемости ----------
@@ -134,7 +141,7 @@ async function calcPage(ctx, form, result) {
   const biz = await q("SELECT i.* FROM catalog_items i JOIN catalog_categories c ON c.id=i.category_id WHERE c.slug='businesses' ORDER BY i.subtype, i.id DESC");
   const saved = ctx.user ? await q('SELECT c.*, i.name FROM calculations c LEFT JOIN catalog_items i ON i.id=c.item_id WHERE user_id=? ORDER BY c.id DESC', ctx.user.id) : [];
   const v = (k) => esc(form[k] ?? '');
-  render(ctx, { title: 'Калькулятор бизнеса', description: 'Калькулятор окупаемости бизнеса Majestic RP: срок окупаемости с учётом возврата 75 % при продаже государству.', path: '/calc', body: `<h1 class="${C.h1}">Калькулятор окупаемости</h1><div class="grid gap-5 md:grid-cols-2">
+  return render(ctx, { title: 'Калькулятор бизнеса', description: 'Калькулятор окупаемости бизнеса Majestic RP: срок окупаемости с учётом возврата 75 % при продаже государству.', path: '/calc', body: `<h1 class="${C.h1}">Калькулятор окупаемости</h1><div class="grid gap-5 md:grid-cols-2">
 <form class="${C.card}" method="post" action="/calc"><label class="${C.label}">Бизнес<select name="item" class="${C.input} bg-ink">${biz.map((b) => `<option value="${b.id}" ${String(form.item) === String(b.id) ? 'selected' : ''}>${esc(b.name)} — ${money(b.price)}</option>`).join('')}</select></label>
 <label class="${C.label}">Стоимость покупки, $<input name="investment" type="number" min="1" value="${v('investment')}" required class="${C.input}"></label>
 <label class="${C.label}">Доход за сутки, $<input name="income" type="number" min="0" value="${v('income')}" required class="${C.input}"></label>
@@ -160,7 +167,7 @@ route('POST', '/calc', async (ctx) => {
 // ---------- Организации, заявки, отделы ----------
 route('GET', '/orgs', async (ctx) => {
   const orgs = await q('SELECT o.*, (SELECT COUNT(*) FROM memberships m WHERE m.organization_id=o.id) members, (SELECT COUNT(*) FROM departments d WHERE d.organization_id=o.id) depts FROM organizations o ORDER BY o.id');
-  render(ctx, { title: 'Организации', description: 'Государственные организации Majestic RP: требования, набор, отделы и подача заявки.', path: '/orgs', body: `<h1 class="${C.h1}">Государственные организации</h1><div class="${C.card} py-2">${orgs.map((o) => `<div class="${C.row}"><div><span class="font-semibold">${esc(o.name)}</span> <span class="${C.tag}">${esc(o.type)}</span> ${o.is_recruiting ? `<span class="${C.tagOk}">Идёт набор</span>` : `<span class="${C.tag}">Набор закрыт</span>`}<div class="${C.mute}">Сотрудников: ${o.members} · отделов: ${o.depts}</div></div><a class="${C.ghost}" href="/orgs/${o.slug}">Открыть</a></div>`).join('')}</div><p class="mt-5"><a class="${C.ghost}" href="/applications">Мои заявки</a></p>` });
+  return render(ctx, { title: 'Организации', description: 'Государственные организации Majestic RP: требования, набор, отделы и подача заявки.', path: '/orgs', body: `<h1 class="${C.h1}">Государственные организации</h1><div class="${C.card} py-2">${orgs.map((o) => `<div class="${C.row}"><div><span class="font-semibold">${esc(o.name)}</span> <span class="${C.tag}">${esc(o.type)}</span> ${o.is_recruiting ? `<span class="${C.tagOk}">Идёт набор</span>` : `<span class="${C.tag}">Набор закрыт</span>`}<div class="${C.mute}">Сотрудников: ${o.members} · отделов: ${o.depts}</div></div><a class="${C.ghost}" href="/orgs/${o.slug}">Открыть</a></div>`).join('')}</div><p class="mt-5"><a class="${C.ghost}" href="/applications">Мои заявки</a></p>` });
 });
 route('GET', '/orgs/:slug', async (ctx) => {
   const o = await one('SELECT o.*, u.username leader FROM organizations o LEFT JOIN users u ON u.id=o.leader_id WHERE o.slug=?', ctx.params.slug);
@@ -171,7 +178,7 @@ route('GET', '/orgs/:slug', async (ctx) => {
     : !ctx.user ? `<a class="${C.btn}" href="/login">Войдите, чтобы подать заявку</a>`
     : !chars.length ? `<p class="${C.mute}">Сначала <a class="text-pink" href="/characters">создайте персонажа</a>.</p>`
     : `<form method="post" action="/orgs/${o.slug}/apply"><label class="${C.label}">Персонаж<select name="character" class="${C.input} bg-ink">${chars.map((c) => `<option value="${c.id}">${esc(c.name)} · ${esc(c.server)}${o.requires_certs ? ` · справки: ${c.has_physical_cert && c.has_mental_cert ? 'есть' : 'не все'}` : ''}</option>`).join('')}</select></label><label class="${C.label}">Почему вы хотите вступить<input name="message" required minlength="5" maxlength="500" class="${C.input}"></label><button class="${C.btn}">Отправить заявку</button></form>`;
-  render(ctx, { title: o.name, description: `${o.name}: ${o.description}`.slice(0, 200), path: '/orgs', body: `<a href="/orgs" class="${C.mute} hover:text-white">← Организации</a><h1 class="${C.h1} mt-3">${esc(o.name)}</h1><div class="grid gap-5 md:grid-cols-2"><div class="${C.card}"><p class="text-white/80">${esc(o.description)}</p><p class="my-3"><span class="${C.tag}">${esc(o.type)}</span></p><h2 class="mb-1 font-bold">Требования</h2><p class="${C.mute}">${o.requires_certs ? esc(o.requirements) : 'Справки о здоровье не требуются. Медицинские справки выдаёт сама эта организация.'}</p><h2 class="mb-1 mt-5 font-bold">Отделы</h2>${depts.map((d) => `<div class="${C.row} !py-2"><span>${esc(d.name)}</span><span class="${C.mute}">${d.n} чел.</span></div>`).join('') || `<p class="${C.mute}">Отделы ещё не созданы.</p>`}<p class="${C.mute} mt-4">Лидер: ${esc(o.leader || '—')} · <a class="text-pink" href="/posts/${o.slug}">статья</a></p></div><div class="${C.card}"><h2 class="mb-3 text-lg font-bold">Заявка</h2>${form}</div></div>` });
+  return render(ctx, { title: o.name, description: `${o.name}: ${o.description}`.slice(0, 200), path: '/orgs', body: `<a href="/orgs" class="${C.mute} hover:text-white">← Организации</a><h1 class="${C.h1} mt-3">${esc(o.name)}</h1><div class="grid gap-5 md:grid-cols-2"><div class="${C.card}"><p class="text-white/80">${esc(o.description)}</p><p class="my-3"><span class="${C.tag}">${esc(o.type)}</span></p><h2 class="mb-1 font-bold">Требования</h2><p class="${C.mute}">${o.requires_certs ? esc(o.requirements) : 'Справки о здоровье не требуются. Медицинские справки выдаёт сама эта организация.'}</p><h2 class="mb-1 mt-5 font-bold">Отделы</h2>${depts.map((d) => `<div class="${C.row} !py-2"><span>${esc(d.name)}</span><span class="${C.mute}">${d.n} чел.</span></div>`).join('') || `<p class="${C.mute}">Отделы ещё не созданы.</p>`}<p class="${C.mute} mt-4">Лидер: ${esc(o.leader || '—')} · <a class="text-pink" href="/posts/${o.slug}">статья</a></p></div><div class="${C.card}"><h2 class="mb-3 text-lg font-bold">Заявка</h2>${form}</div></div>` });
 });
 route('POST', '/orgs/:slug/apply', async (ctx) => {
   const { res, user, params, body } = ctx;
@@ -191,7 +198,7 @@ route('POST', '/orgs/:slug/apply', async (ctx) => {
 route('GET', '/applications', async (ctx) => {
   if (!ctx.user) return needLogin(ctx.res, 'Войдите, чтобы увидеть заявки');
   const apps = await q('SELECT a.*, c.name char_name, o.name org_name FROM applications a JOIN characters c ON c.id=a.character_id JOIN organizations o ON o.id=a.organization_id WHERE c.user_id=? ORDER BY a.id DESC', ctx.user.id);
-  render(ctx, { title: 'Мои заявки', description: 'Ваши заявки в организации Majestic RP.', path: '/orgs', body: `<h1 class="${C.h1}">Мои заявки</h1><div class="${C.card} py-2">${apps.map((a) => `<div class="${C.row}"><div><div class="font-semibold">${esc(a.org_name)}</div><div class="${C.mute}">${esc(a.char_name)} · ${esc(a.message)}</div></div><span class="${a.status === 'accepted' ? C.tagOk : a.status === 'rejected' ? C.tagErr : C.tagWarn}">${statusRu[a.status]}</span></div>`).join('') || `<p class="py-4 ${C.mute}">Заявок пока нет.</p>`}</div>` });
+  return render(ctx, { title: 'Мои заявки', description: 'Ваши заявки в организации Majestic RP.', path: '/orgs', body: `<h1 class="${C.h1}">Мои заявки</h1><div class="${C.card} py-2">${apps.map((a) => `<div class="${C.row}"><div><div class="font-semibold">${esc(a.org_name)}</div><div class="${C.mute}">${esc(a.char_name)} · ${esc(a.message)}</div></div><span class="${a.status === 'accepted' ? C.tagOk : a.status === 'rejected' ? C.tagErr : C.tagWarn}">${statusRu[a.status]}</span></div>`).join('') || `<p class="py-4 ${C.mute}">Заявок пока нет.</p>`}</div>` });
 });
 
 // Панель лидера: заявки, отделы, назначение отдела с комментарием (система отделов вики)
@@ -207,10 +214,10 @@ route('GET', '/leader', async (ctx) => {
     blocks.push(`<div class="${C.card} mb-5"><h2 class="mb-4 text-2xl font-bold">${esc(o.name)}</h2>
 <h3 class="mb-1 font-bold">Заявки (${apps.length})</h3>${apps.map((a) => `<div class="${C.row}"><div><b>${esc(a.char_name)}</b><div class="${C.mute}">${esc(a.message)}</div></div><form method="post" action="/applications/${a.id}/decide" class="flex flex-wrap gap-2"><button class="${C.btn} !py-1.5" name="status" value="accepted">Принять</button><button class="${C.ghost} !py-1.5" name="status" value="revision">Доработка</button><button class="${C.ghost} !py-1.5" name="status" value="rejected">Отклонить</button></form></div>`).join('') || `<p class="${C.mute}">Новых заявок нет.</p>`}
 <h3 class="mb-1 mt-6 font-bold">Отделы</h3>${depts.map((d) => `<div class="${C.row} !py-2"><span>${esc(d.name)}</span><form method="post" action="/departments/${d.id}/delete" onsubmit="return confirm('Удалить отдел?')"><button class="${C.ghost} !py-1">Удалить</button></form></div>`).join('') || `<p class="${C.mute}">Отделов нет.</p>`}
-<form method="post" action="/departments" class="mt-3 flex flex-wrap gap-2"><input type="hidden" name="org" value="${o.id}"><input name="name" placeholder="Название нового отдела" required maxlength="40" class="${C.input} !mt-0 max-w-xs"><button class="${C.btn}">+ Создать отдел</button></form>
-<h3 class="mb-1 mt-6 font-bold">Сотрудники</h3>${members.map((m) => `<div class="${C.row}"><div><b>${esc(m.char_name)}</b><div class="${C.mute}">Отдел: ${esc(m.dept || 'не назначен')}${m.assign_comment ? ' · ' + esc(m.assign_comment) : ''}</div></div><form method="post" action="/memberships/${m.id}/assign" class="flex flex-wrap gap-2"><select name="department" class="${C.input} !mt-0 w-44 bg-ink">${depts.map((d) => `<option value="${d.id}">${esc(d.name)}</option>`).join('')}</select><input name="comment" placeholder="Причина назначения" required minlength="3" maxlength="120" class="${C.input} !mt-0 w-52"><button class="${C.btn}">Выдать отдел</button></form></div>`).join('') || `<p class="${C.mute}">Сотрудников пока нет.</p>`}</div>`);
+<form method="post" action="/departments" class="mt-3 flex flex-wrap gap-2"><input type="hidden" name="org" value="${o.id}"><input name="name" aria-label="Название нового отдела" placeholder="Название нового отдела" required maxlength="40" class="${C.input} !mt-0 max-w-xs"><button class="${C.btn}">+ Создать отдел</button></form>
+<h3 class="mb-1 mt-6 font-bold">Сотрудники</h3>${members.map((m) => `<div class="${C.row}"><div><b>${esc(m.char_name)}</b><div class="${C.mute}">Отдел: ${esc(m.dept || 'не назначен')}${m.assign_comment ? ' · ' + esc(m.assign_comment) : ''}</div></div><form method="post" action="/memberships/${m.id}/assign" class="flex flex-wrap gap-2"><select name="department" aria-label="Отдел" class="${C.input} !mt-0 w-44 bg-ink">${depts.map((d) => `<option value="${d.id}">${esc(d.name)}</option>`).join('')}</select><input name="comment" aria-label="Причина назначения" placeholder="Причина назначения" required minlength="3" maxlength="120" class="${C.input} !mt-0 w-52"><button class="${C.btn}">Выдать отдел</button></form></div>`).join('') || `<p class="${C.mute}">Сотрудников пока нет.</p>`}</div>`);
   }
-  render(ctx, { title: 'Панель лидера', description: 'Панель лидера организации: заявки, отделы и сотрудники.', path: '/leader', body: `<h1 class="${C.h1}">Панель лидера</h1><p class="${C.mute} mb-6">Правила — в статье <a class="text-pink" href="/posts/sistema-otdelov">«Система отделов»</a>.</p>${blocks.join('') || `<p class="${C.mute}">У вас нет организаций.</p>`}` });
+  return render(ctx, { title: 'Панель лидера', description: 'Панель лидера организации: заявки, отделы и сотрудники.', path: '/leader', body: `<h1 class="${C.h1}">Панель лидера</h1><p class="${C.mute} mb-6">Правила — в статье <a class="text-pink" href="/posts/sistema-otdelov">«Система отделов»</a>.</p>${blocks.join('') || `<p class="${C.mute}">У вас нет организаций.</p>`}` });
 });
 route('POST', '/applications/:id/decide', async (ctx) => {
   const { res, user, params, body } = ctx;
@@ -250,7 +257,7 @@ route('POST', '/memberships/:id/assign', async (ctx) => {
 // ---------- События ----------
 route('GET', '/events', async (ctx) => {
   const list = await q('SELECT e.*, g.slug, (SELECT 1 FROM user_events ue WHERE ue.event_id=e.id AND ue.user_id=?) mine FROM events e LEFT JOIN guides g ON g.id=e.guide_id ORDER BY e.id', ctx.user?.id ?? 0);
-  render(ctx, { title: 'События', description: 'Тематические события, противостояния и обновления Majestic RP: следите за теми, что вам интересны.', path: '/events', body: `<h1 class="${C.h1}">Тематические события</h1><div class="${C.card} py-2">${list.map((e) => `<div class="${C.row}"><div><span class="font-semibold">${esc(e.title)}</span> <span class="${C.tag}">${kindRu[e.kind]}</span><div class="${C.mute}">${esc(e.period_label)} · ${esc(e.description)}${e.slug ? ` · <a class="text-pink" href="/posts/${e.slug}">статья</a>` : ''}</div></div><form method="post" action="/events/${e.id}/toggle"><button class="${e.mine ? C.btn : C.ghost} !py-1.5">${e.mine ? 'Слежу ✓' : 'Следить'}</button></form></div>`).join('')}</div>` });
+  return render(ctx, { title: 'События', description: 'Тематические события, противостояния и обновления Majestic RP: следите за теми, что вам интересны.', path: '/events', body: `<h1 class="${C.h1}">Тематические события</h1><div class="${C.card} py-2">${list.map((e) => `<div class="${C.row}"><div><span class="font-semibold">${esc(e.title)}</span> <span class="${C.tag}">${kindRu[e.kind]}</span><div class="${C.mute}">${esc(e.period_label)} · ${esc(e.description)}${e.slug ? ` · <a class="text-pink" href="/posts/${e.slug}">статья</a>` : ''}</div></div><form method="post" action="/events/${e.id}/toggle"><button class="${e.mine ? C.btn : C.ghost} !py-1.5">${e.mine ? 'Слежу ✓' : 'Следить'}</button></form></div>`).join('')}</div>` });
 });
 route('POST', '/events/:id/toggle', async (ctx) => {
   if (!ctx.user) return needLogin(ctx.res, 'Войдите, чтобы следить за событиями');
@@ -271,7 +278,7 @@ route('GET', '/characters', async (ctx) => {
     cards.push(`<div class="${C.card} mb-4"><h2 class="text-lg font-bold">${esc(c.name)} <span class="${C.tag}">${esc(c.server)}</span></h2><p class="${C.mute}">${c.age} лет · уровень ${c.level} · ${c.org ? `${esc(c.org)}${c.dept ? ' / ' + esc(c.dept) : ''}` : 'без организации'}</p><p class="my-2 text-white/80">${esc(c.bio || '')}</p><p class="mb-2 flex flex-wrap gap-2"><span class="${c.has_physical_cert ? C.tagOk : C.tag}">Физ. здоровье: ${c.has_physical_cert ? 'справка есть' : 'нет'}</span><span class="${c.has_mental_cert ? C.tagOk : C.tag}">Психика: ${c.has_mental_cert ? 'справка есть' : 'нет'}</span></p><p><b>Баланс:</b> <span class="text-pink">${money(c.balance)}</span></p><p class="${C.mute}">Имущество: ${props.map((p) => `${esc(p.name)} (${money(p.purchase_price)})`).join(', ') || 'пока нет'}</p></div>`);
   }
   const servers = await q('SELECT * FROM servers ORDER BY name');
-  render(ctx, { title: 'Персонажи', description: 'Ваши персонажи Majestic RP: серверы, справки о здоровье, баланс и имущество.', path: '/characters', body: `<h1 class="${C.h1}">Персонажи</h1><div class="grid gap-5 md:grid-cols-2"><div>${cards.join('') || `<p class="${C.mute}">Персонажей пока нет.</p>`}</div>
+  return render(ctx, { title: 'Персонажи', description: 'Ваши персонажи Majestic RP: серверы, справки о здоровье, баланс и имущество.', path: '/characters', body: `<h1 class="${C.h1}">Персонажи</h1><div class="grid gap-5 md:grid-cols-2"><div>${cards.join('') || `<p class="${C.mute}">Персонажей пока нет.</p>`}</div>
 <form class="${C.card} h-fit" method="post" action="/characters"><h2 class="mb-3 text-lg font-bold">Новый персонаж</h2><label class="${C.label}">Имя и фамилия<input name="name" required maxlength="40" class="${C.input}"></label><label class="${C.label}">Сервер<select name="server" class="${C.input} bg-ink">${servers.map((s) => `<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select></label><label class="${C.label}">Возраст (18–90)<input name="age" type="number" min="18" max="90" required class="${C.input}"></label><label class="${C.label}">Биография<input name="bio" maxlength="300" class="${C.input}"></label>
 <label class="mb-3 flex items-center gap-2 text-sm"><input type="checkbox" name="phys" value="1" class="accent-pink"> Справка о физическом здоровье (2 500 $)</label><label class="mb-4 flex items-center gap-2 text-sm"><input type="checkbox" name="ment" value="1" class="accent-pink"> Справка о психическом здоровье (5 000 $)</label><button class="${C.btn}">Создать</button></form></div>` });
 });
@@ -286,7 +293,7 @@ route('POST', '/characters', async (ctx) => {
 
 // ---------- Вход / регистрация ----------
 const authPage = (ctx, title, action, fields, button) => render(ctx, { title, noindex: true, description: `${title} в Majestic Hub.`, path: '/login', body: `<h1 class="${C.h1}">${title}</h1><form class="${C.card} max-w-md" method="post" action="${action}">${fields}<button class="${C.btn}">${button}</button></form>` });
-const cookie = (id) => `sid=${signSession(id)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=604800`;
+const cookie = (id) => `sid=${signSession(id)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=604800${SECURE_COOKIE}`;
 const field = (label, name, extra = '') => `<label class="${C.label}">${label}<input name="${name}" ${extra} class="${C.input}"></label>`;
 route('GET', '/login', (ctx) => authPage(ctx, 'Вход', '/login', field('Никнейм', 'username', 'required') + field('Пароль', 'password', 'type="password" required') + `<p class="${C.mute} mb-4">Нет аккаунта? <a class="text-pink" href="/register">Регистрация</a></p>`, 'Войти'));
 route('POST', '/login', async ({ res, body }) => {
@@ -294,7 +301,7 @@ route('POST', '/login', async ({ res, body }) => {
   if (!u || !verifyPassword(body.password || '', u.password_hash)) return go(res, '/login', 'Неверный никнейм или пароль');
   redirect(res, '/', { 'Set-Cookie': cookie(u.id) });
 });
-route('POST', '/logout', ({ res }) => redirect(res, '/', { 'Set-Cookie': 'sid=; HttpOnly; Path=/; Max-Age=0' }));
+route('POST', '/logout', ({ res }) => redirect(res, '/', { 'Set-Cookie': `sid=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${SECURE_COOKIE}` }));
 route('GET', '/register', (ctx) => authPage(ctx, 'Регистрация', '/register', field('Никнейм', 'username', 'required minlength="3" maxlength="20"') + field('Email', 'email', 'type="email" required') + field('Пароль (от 8 символов)', 'password', 'type="password" required minlength="8"'), 'Создать аккаунт'));
 route('POST', '/register', async ({ res, body }) => {
   const { username = '', email = '', password = '' } = body;
@@ -321,7 +328,15 @@ route('GET', '/sitemap.xml', async ({ res }) => {
   const xml = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + urls.map((u) => `  <url><loc>${esc(base + u.p)}</loc>${u.lastmod ? `<lastmod>${u.lastmod}</lastmod>` : ''}</url>`).join('\n') + '\n</urlset>\n';
   res.writeHead(200, { 'Content-Type': 'application/xml; charset=utf-8' }); res.end(xml);
 });
-route('GET', '/api/health', ({ res }) => json(res, { status: 'ok', db: D.kind, time: new Date().toISOString() }));
+route('GET', '/api/health', async ({ res }) => {
+  try {
+    await one('SELECT 1 FROM users LIMIT 1');
+    json(res, { status: 'ok', db: D.kind, time: new Date().toISOString() });
+  } catch (error) {
+    console.error('Проверка БД:', error.message);
+    json(res, { status: 'unavailable', db: D.kind }, 503);
+  }
+});
 route('GET', '/api/catalog', async ({ res }) => json(res, await q('SELECT i.id, c.slug AS category, i.name, i.subtype, i.price, i.details FROM catalog_items i JOIN catalog_categories c ON c.id=i.category_id ORDER BY c.id, i.price DESC')));
 route('GET', '/api/servers', async ({ res }) => json(res, await q('SELECT name, online, opened_at, updated_at FROM servers ORDER BY online DESC')));
 route('GET', '/api/guides', async ({ res }) => json(res, await q("SELECT slug, title, category_id, views, published_at FROM guides WHERE status='published' ORDER BY category_id, sort_order")));
@@ -344,6 +359,7 @@ http.createServer(async (req, res) => {
     if (url.pathname.startsWith('/api/')) res.setHeader('X-Robots-Tag', 'noindex, nofollow'); // ответы API не должны попадать в поиск
     if (req.method === 'GET' && serveStatic(url, res)) return;
     const uid = readSession(cookies(req).sid);
+    if (uid || PRIVATE_PATHS.has(url.pathname)) res.setHeader('Cache-Control', 'private, no-store');
     const user = uid ? await one('SELECT id, username, role FROM users WHERE id = ?', uid) : null;
     for (const r of routes) {
       const m = r.method === req.method && url.pathname.match(r.re);
@@ -353,4 +369,4 @@ http.createServer(async (req, res) => {
     }
     await render({ res, user }, { title: 'Не найдено', body: `<h1 class="${C.h1}">Страница не найдена</h1><a class="${C.ghost}" href="/">На главную</a>` }, 404);
   } catch (e) { console.error(e); if (!res.headersSent) html(res, '<h1>Что-то пошло не так</h1>', 500); }
-}).listen(PORT, () => console.log(`Majestic Hub: http://localhost:${PORT} (${D.kind})`));
+}).listen(PORT, HOST, () => console.log(`Majestic Hub: http://localhost:${PORT} (${D.kind})`));

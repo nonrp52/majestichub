@@ -1,19 +1,46 @@
-# Репетиция деплоя: nginx (HTTPS) -> app (Node.js). Запуск из папки deploy/:  docker compose up --build -d
+x-app: &app
+  image: ${MAJESTIC_IMAGE:-majestic-hub:local}
+  build:
+    context: ..
+  environment:
+    PORT: "3000"
+    NODE_ENV: production
+    SITE_URL: https://majestic-hub.localhost
+    SESSION_SECRET: ${SESSION_SECRET:?задайте SESSION_SECRET в deploy/.env}
+    DATABASE_URL: postgresql://majestic:${POSTGRES_PASSWORD:?задайте POSTGRES_PASSWORD в deploy/.env}@db:5432/majestic
+    ASSETS_BASE_URL: ${ASSETS_BASE_URL:-/assets}
+
 services:
-  app:
-    build:
-      context: ..
+  db:
+    image: postgres:17-alpine
     environment:
-      PORT: "3000"
-      NODE_ENV: production
-      SITE_URL: https://majestic-hub.localhost
-      # Секреты берутся из deploy/.env (в репозиторий не попадает)
-      SESSION_SECRET: ${SESSION_SECRET:?задайте SESSION_SECRET в deploy/.env}
-      # Для Supabase: DATABASE_URL=... в deploy/.env. Пусто — демо-SQLite внутри образа
-      DATABASE_URL: ${DATABASE_URL:-}
-      ASSETS_BASE_URL: ${ASSETS_BASE_URL:-/assets}
+      POSTGRES_DB: majestic
+      POSTGRES_USER: majestic
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?задайте POSTGRES_PASSWORD в deploy/.env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U majestic -d majestic"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
     restart: unless-stopped
-    # ports не указаны: наружу сервис не виден, доступ только через nginx
+
+  migrate:
+    <<: *app
+    command: ["npm", "run", "db:supabase"]
+    healthcheck:
+      disable: true
+    depends_on:
+      db:
+        condition: service_healthy
+
+  app:
+    <<: *app
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
 
   nginx:
     image: nginx:1.30-alpine
@@ -24,5 +51,9 @@ services:
       - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
       - ./certs:/etc/nginx/certs:ro
     depends_on:
-      - app
+      app:
+        condition: service_healthy
     restart: unless-stopped
+
+volumes:
+  postgres-data:

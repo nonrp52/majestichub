@@ -9,3 +9,4 @@ node_modules/
 deploy/certs/*
 !deploy/certs/.gitkeep
 *.pem
+Скрины_64-66/

@@ -9,80 +9,40 @@
 - Калькулятор окупаемости (с учётом возврата 75 % при продаже бизнеса государству).
 - Фракции, заявки (справки о здоровье нужны всем фракциям, кроме EMS и WN), панель лидера с системой отделов.
 
-## Быстрый старт (локально, SQLite)
-Нужен Node.js 22.5+.
-```bash
-cp .env.example .env          # задайте SESSION_SECRET
-npm run db:init               # создаёт db/majestic_hub.db
-npm start                     # http://localhost:3000
-npm test
-```
-Демо-пользователи (пароль `demo1234`): `tony`, `dmitry`, `alina` — игроки; `viktoria` — лидер; `moder`, `admin`.
 
-## Tailwind
-Файл `public/app.css` уже собран. Если меняете классы в `src/*.js`:
-```bash
-npm install
+## Локальный запуск
+
+Нужны Node.js 22.13+ и npm. Для быстрого просмотра используйте SQLite, для репетиции деплоя используется PostgreSQL.
+
+```sh
+npm ci
 npm run build:css
+npm run db:init -- --if-missing
+npm start
 ```
 
-## Supabase
-1. Создайте проект на supabase.com. В **Project Settings → Database → Connection string (URI)** скопируйте строку подключения и вставьте в `.env` как `DATABASE_URL`.
-2. `npm install` (ставит `pg`), затем `npm run db:supabase` — создаст 18 таблиц (с включённым RLS) и загрузит данные. Пересоздать: `npm run db:supabase -- --reset`.
-3. Картинки: в `.env` задайте `SUPABASE_URL` и `SUPABASE_SERVICE_KEY` (Project Settings → API, ключ `service_role`), выполните `npm run assets:upload`. Скрипт создаст публичный bucket `images` и зальёт логотип, иллюстрации и эмблемы серверов. Затем задайте `ASSETS_BASE_URL=<SUPABASE_URL>/storage/v1/object/public/images`.
-4. `npm start` — приложение работает с Supabase (`/api/health` покажет `"db": "postgres"`).
+Откройте http://localhost:3000. Демо-вход для игрока — `tony / demo1234`, для лидера — `viktoria / demo1234`.
 
-Ключи и пароли остаются только в `.env` (он в `.gitignore`), в репозиторий их не добавляйте.
+## PostgreSQL и Supabase
 
-## База данных
-Схема из 18 таблиц (users, servers, organizations, departments, characters, memberships, applications, catalog_categories, catalog_items, properties, transactions, calculations, guide_categories, guides, jobs, events, user_events, site_images). Файлы:
-- `db/majestic_hub.db` — база SQLite (создаётся командой `npm run db:init`, используется проектом по умолчанию);
-- `db/schema.sql` — DDL-схема SQLite; `db/seed.sql` — данные;
-- `db/majestic_hub_mssql.sql` — T-SQL-скрипт для Microsoft SQL Server (SSMS): создаёт базу `majestic_hub`, все таблицы с ограничениями целостности и демонстрационные данные; запускается целиком по F5;
-- `supabase/schema.sql`, `supabase/seed.sql` — вариант для PostgreSQL (Supabase).
+1. Установите зависимости командой `npm ci`.
+2. В корневом `.env` задайте `DATABASE_URL`, `SITE_URL` и случайный `SESSION_SECRET`. В Supabase возьмите PostgreSQL URI прямого подключения. Для TLS используйте доверенный CA и `sslmode=verify-full` в URI либо путь к CA в `DATABASE_CA_FILE` без параметров SSL в URI.
+3. Выполните `npm run db:supabase`, чтобы создать схему и загрузить демонстрационные данные. Для импорта существующей SQLite в пустую целевую схему используйте `npm run db:supabase -- --from-sqlite db/majestic_hub.db` вместо первоначальной загрузки демоданных.
+4. Выполните `npm run build:css` и `npm start`. Ответ `/api/health` содержит `"db":"postgres"`.
 
-## Структура
-```
-src/            сервер (server.js), шаблоны (views.js), БД-слой (db.js), авторизация
-db/             SQLite: схема, данные, init.js; T-SQL-скрипт для SSMS
-supabase/       схема и данные PostgreSQL
-assets/         картинки · scripts/ — загрузка в Supabase · test/ — автотесты
-deploy/         docker-compose.yml, nginx, сертификаты (не в git), README.md — репетиция деплоя (работа 18)
-docs/seo/       SEO-каркас, скриншоты before/after (работа 70–71)
-docs/audit/     аудит Lighthouse / Core Web Vitals (работа 79–80)
-docs/PULL_REQUEST.md   как работать с Pull Request (работа 15)
-.github/workflows/build.yml   CI: тесты + сборка и публикация образа в GHCR
-```
+В качестве образца использован [NoNeme-netizen/vebka_64-66](https://github.com/NoNeme-netizen/vebka_64-66), коммит `3c85c81`. Как в образце, реляционная структура, начальные данные и доступ к СУБД управляются на сервере. Схема `majestic_hub` содержит 18 таблиц вики с внешними ключами, индексами и RLS. Подключение выполняется через серверный PostgreSQL-драйвер. Существующую схему Majestic Hub в `public` команда установки переносит в `majestic_hub` одной транзакцией. Повторный запуск для готовой схемы безопасен.
 
-## SEO
-Метатеги (`description`, `canonical`, Open Graph), `noindex` для служебных страниц, `/robots.txt`, `/sitemap.xml` (из БД), `X-Robots-Tag` для API — см. `docs/seo/README.md`. Домен задаётся переменной `SITE_URL`.
+В SQLite остаётся исходная локальная база из архива. Импорт сохраняет записи, идентификаторы, хеши паролей и связи. Схема PostgreSQL, начальные данные и перенос из `public` находятся в каталоге `supabase/`. Картинки по умолчанию отдаются из `assets/`. Команда `npm run assets:upload` и переменные `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `ASSETS_BASE_URL` нужны при использовании Supabase Storage.
 
-## Деплой (репетиция)
-`cd deploy && docker compose up --build -d` → `https://majestic-hub.localhost`. Подробности — `deploy/README.md`.
+## Практические работы
 
-## Публикация на GitHub
-```bash
-git init && git add . && git commit -m "Majestic Hub: вики, каталоги, Supabase, Tailwind"
-git branch -M main
-git remote add origin https://github.com/<логин>/majestic-hub.git
-git push -u origin main
-```
-## Запуск через Docker
-```bash
-docker build -t majestic-hub .
-docker run -p 3000:3000 -e SESSION_SECRET=любая-длинная-строка majestic-hub
-```
-Сайт будет доступен на http://localhost:3000 (проверка: `/api/health`). Образ использует демо-базу SQLite, которая создаётся при сборке; для Supabase передайте `-e DATABASE_URL=...`.
+| Работа | Что проверять |
+| --- | --- |
+| 64–66 | [CI, Docker и Pull Request](docs/CI.md) |
+| 70–71 | [SEO и скриншоты до и после](docs/seo/README.md) |
+| 76–78 | [Локальный деплой, nginx и HTTPS](deploy/README.md) |
+| 79–80 | [Lighthouse, Core Web Vitals и ручные проверки](docs/audit/README.md) |
 
-Docker-образ публикуется автоматически в GitHub Container Registry при каждом push в `main`, если прошли тесты (см. `.github/workflows/build.yml`):
-```bash
-docker pull ghcr.io/<логин-в-нижнем-регистре>/majestic-hub:latest
-```
+Тесты SQLite запускаются через `npm test`. Чтобы прогнать тот же набор на PostgreSQL, передайте `TEST_DATABASE_URL` с адресом отдельной тестовой базы. GitHub Actions проверяет оба варианта, собирает Docker-образ и публикует его в GHCR при push в `main`.
 
-## CI/CD
-`.github/workflows/build.yml`: триггеры `push` (любая ветка), `pull_request`, `workflow_dispatch` (ручной запуск). Задача `test` выполняет `npm test`; задача `build` после успешных тестов собирает Docker-образ, а публикует его в GHCR только при push в `main`.
-
-Скриншоты к практической работе 64-66 — в папке `Скрины_64-66/`.
-
-## Источник данных
-Серверы, категории, статьи, цены, фракции, работы и правила — Majestic Вики (онлайн и цены на 09.10.2026). Пользователи, персонажи, заявки, отделы и учёт — демонстрационные.
+Справочные данные взяты из Majestic Вики. Данные пользователей, персонажей и заявок в комплекте демонстрационные.

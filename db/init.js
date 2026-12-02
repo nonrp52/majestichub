@@ -9,7 +9,13 @@ const { hashPassword } = require('../src/auth');
 loadEnv();
 const dbPath = path.resolve(process.env.DB_PATH || 'db/majestic_hub.db');
 fs.mkdirSync(path.dirname(dbPath), { recursive: true });
-if (fs.existsSync(dbPath)) fs.unlinkSync(dbPath);
+if (fs.existsSync(dbPath)) {
+  if (process.argv.includes('--if-missing')) {
+    console.log('База уже существует:', dbPath);
+    process.exit(0);
+  }
+  fs.unlinkSync(dbPath);
+}
 
 const db = new DatabaseSync(dbPath);
 db.exec(fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8'));
