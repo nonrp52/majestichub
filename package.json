@@ -1,0 +1,25 @@
+{
+  "name": "majestic-hub",
+  "version": "0.1.0",
+  "description": "Majestic Hub — вики-помощник игрока Majestic RP: гайды, каталоги, калькулятор, организации",
+  "private": true,
+  "engines": {
+    "node": ">=22.5"
+  },
+  "scripts": {
+    "db:init": "node --disable-warning=ExperimentalWarning db/init.js",
+    "db:supabase": "node scripts/supabase-setup.js",
+    "assets:upload": "node scripts/upload-assets.js",
+    "build:css": "tailwindcss -c tailwind.config.js -i src/input.css -o public/app.css --minify",
+    "dev": "node --disable-warning=ExperimentalWarning --watch src/server.js",
+    "start": "node --disable-warning=ExperimentalWarning src/server.js",
+    "test": "node --disable-warning=ExperimentalWarning --test \"test/**/*.test.js\""
+  },
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "tailwindcss": "^3.4.19"
+  },
+  "dependencies": {
+    "pg": "^8.13.0"
+  }
+}

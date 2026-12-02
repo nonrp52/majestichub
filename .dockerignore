@@ -1,0 +1,23 @@
+node_modules/
+.git/
+.github/
+.gitignore
+.dockerignore
+Dockerfile
+
+# Секреты и локальная база — только в рантайме, не в образ
+.env
+*.db
+*.db-journal
+*.log
+deploy/certs/
+
+# Не нужно для запуска
+*.md
+test/
+docs/
+deploy/
+Скрины_64-66/
+скрины/
+supabase/
+.DS_Store
