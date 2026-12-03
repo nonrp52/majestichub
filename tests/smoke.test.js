@@ -18,10 +18,10 @@ const base = 'http://localhost:3999';
 let server;
 
 before(async () => {
-  const setup = env.DATABASE_URL ? 'scripts/supabase-setup.js' : 'db/init.js';
+  const setup = env.DATABASE_URL ? 'scripts/setup-db.js' : 'db/init.js';
   const init = spawnSync('node', [...flags, setup], { cwd: root, env });
   assert.strictEqual(init.status, 0, init.stderr.toString());
-  server = spawn('node', [...flags, 'src/server.js'], { cwd: root, env });
+  server = spawn('node', [...flags, 'server.js'], { cwd: root, env });
   for (let i = 0; i < 50; i++) {
     try { if ((await fetch(base + '/api/health')).ok) return; } catch { /* сервер ещё запускается */ }
     await new Promise((r) => setTimeout(r, 100));
@@ -124,4 +124,28 @@ test('страницы в sitemap ссылаются на собственный
     assert.ok(response.ok, path);
     assert.ok((await response.text()).includes(`<link rel="canonical" href="${base + path}">`), path);
   }
+});
+
+test('сравнение и общий поиск работают на сохранённых данных', async () => {
+  const compared = await fetch(base + '/compare?left=1&right=2');
+  assert.match(await compared.text(), /<h2[^>]*>MCL<\/h2>[\s\S]*<h2[^>]*>New York<\/h2>/);
+  const found = await fetch(base + '/search?q=New%20York');
+  assert.match(await found.text(), /href="\/compare\?left=2">New York/);
+});
+
+test('черновик доступен его автору и исключён из публичного поиска', async () => {
+  const page = '/guides/new';
+  assert.strictEqual((await fetch(base + page, { redirect: 'manual' })).status, 303);
+  const login = await fetch(base + '/login', {
+    method: 'POST', redirect: 'manual', body: new URLSearchParams({ username: 'tony', password: 'demo1234' }),
+  });
+  const cookie = login.headers.get('set-cookie').split(';')[0];
+  const title = 'Private test ' + process.pid;
+  const post = await fetch(base + page, {
+    method: 'POST', redirect: 'manual', headers: { Cookie: cookie },
+    body: new URLSearchParams({ title, category: '1', body: 'Проверочный черновик с текстом достаточной длины.' }),
+  });
+  assert.strictEqual(post.status, 303);
+  assert.match(await (await fetch(base + page, { headers: { Cookie: cookie } })).text(), new RegExp(title));
+  assert.match(await (await fetch(base + '/search?q=' + encodeURIComponent(title))).text(), /Ничего не найдено/);
 });

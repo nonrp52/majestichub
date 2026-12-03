@@ -7,6 +7,7 @@ COPY package*.json ./
 RUN npm ci --no-audit --no-fund
 COPY tailwind.config.js ./
 COPY src ./src
+COPY server.js ./server.js
 RUN mkdir -p public && npm run build:css
 
 # ---------- Этап 2: итоговый образ (только то, что нужно для работы) ----------
@@ -31,4 +32,4 @@ USER node
 ENV PORT=3000 HOST=0.0.0.0
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s CMD node -e "fetch('http://localhost:'+process.env.PORT+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
-CMD ["node", "--disable-warning=ExperimentalWarning", "src/server.js"]
+CMD ["node", "--disable-warning=ExperimentalWarning", "server.js"]

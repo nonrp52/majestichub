@@ -1,0 +1,5 @@
+NAME               IMAGE                COMMAND                  SERVICE   CREATED          STATUS                     PORTS
+deploy-app-1       majestic-hub:local   "docker-entrypoint.s…"   app       10 seconds ago   Up 6 seconds (healthy)     3000/tcp
+deploy-db-1        postgres:17-alpine   "docker-entrypoint.s…"   db        11 seconds ago   Up 10 seconds (healthy)    5432/tcp
+deploy-migrate-1   majestic-hub:local   "docker-entrypoint.s…"   migrate   10 seconds ago   Exited (0) 6 seconds ago   
+deploy-nginx-1     nginx:1.30-alpine    "/docker-entrypoint.…"   nginx     10 seconds ago   Up Less than a second      127.0.0.1:80->80/tcp, 127.0.0.1:443->443/tcp

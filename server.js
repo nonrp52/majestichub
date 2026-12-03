@@ -1,16 +1,17 @@
 'use strict';
 const http = require('node:http');
+const { randomUUID } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const D = require('./db');
-const { verifyPassword, hashPassword, signSession, readSession } = require('./auth');
-const V = require('./views');
+const D = require('./src/db');
+const { verifyPassword, hashPassword, signSession, readSession } = require('./src/auth');
+const V = require('./src/views');
 const { esc, money, num, dateRu, plural, asset, C, icon, CATALOGS, layout, statusRu, kindRu } = V;
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '127.0.0.1';
 const PER_PAGE = 10;
-const PRIVATE_PATHS = new Set(['/applications', '/characters', '/leader']);
+const PRIVATE_PATHS = new Set(['/applications', '/characters', '/leader', '/guides/new']);
 const SECURE_COOKIE = V.SITE_URL().startsWith('https://') ? '; Secure' : '';
 const { q, one, run, insert, tx } = D;
 const routes = [];
@@ -51,22 +52,64 @@ async function categoryGrid(hl = 3) {
 
 // ---------- Главная ----------
 route('GET', '/', async (ctx) => {
-  const hints = await q("SELECT slug, title FROM guides WHERE views > 0 ORDER BY views DESC LIMIT 4");
-  const tiles = [['/catalog/realties', 'home', 'Недвижимость', 'Полная информация о недвижимости'], ['/catalog/businesses', 'case', 'Бизнесы', 'Продвинутый вариант заработка'], ['/catalog/vehicles', 'car', 'Транспорт', 'Весь доступный транспорт'], ['/jobs', 'tools', 'Работы', 'Уровни доступа и условия работ'], ['/calc', 'calc', 'Калькулятор', 'Срок окупаемости бизнеса'], ['/orgs', 'flag', 'Организации', 'Фракции, отделы и заявки']];
-  return render(ctx, { title: 'Главная', description: 'Вики-помощник игрока Majestic RP: 13 категорий гайдов, каталоги бизнесов, недвижимости и транспорта, работы, серверы и калькулятор окупаемости.', body: `
-<section class="relative mx-auto max-w-[900px] pb-10 pt-6 text-center">
- <h1 class="text-4xl font-extrabold">Общие категории</h1>
- <p class="mx-auto mt-6 max-w-md text-sm font-medium text-white/60">Здесь Вы можете найти любую информацию о проекте Majestic, его игровых системах и серверах</p>
- ${searchBox('', 'mx-auto mt-6 max-w-xl')}
- <div class="mx-auto mt-4 flex max-w-xl flex-wrap justify-center gap-x-4 gap-y-1 text-xs font-medium text-white/60">${hints.map((h) => `<a href="/posts/${h.slug}" class="hover:text-white">${esc(h.title)}</a>`).join('')}</div>
+  const [updates, totals] = await Promise.all([
+    q("SELECT slug, title, summary FROM guides WHERE status='published' ORDER BY published_at DESC NULLS LAST, id DESC LIMIT 3"),
+    one("SELECT (SELECT COUNT(*) FROM guides WHERE status='published') guides, (SELECT COUNT(*) FROM servers) servers, (SELECT COUNT(*) FROM catalog_items) items"),
+  ]);
+  const tiles = [
+    ['/servers', 'server', 'Игровые серверы', 'Найди сервер и сравни его с другим.'],
+    ['/catalog/businesses', 'case', 'Бизнесы', 'Изучи цены и рассчитай окупаемость.'],
+    ['/catalog/vehicles', 'car', 'Транспорт', 'Подбери транспорт по типу и цене.'],
+    ['/catalog/realties', 'home', 'Недвижимость', 'Посмотри цены на дома и квартиры.'],
+    ['/jobs', 'tools', 'Работы', 'Узнай условия доступа к профессиям.'],
+    ['/orgs', 'flag', 'Фракции', 'Изучи требования и подай заявку.'],
+  ];
+  return render(ctx, { title: 'Вики Majestic RP', description: 'Гайды по Majestic RP, игровые серверы, каталоги транспорта и недвижимости, фракции и калькулятор бизнеса.', body: `
+<section class="hub-hero">
+ <div><h1>Справочник<br><em>Majestic RP</em></h1>
+ <p>Первые шаги, игровые серверы, фракции и экономика. Найди нужное перед входом в игру.</p>
+ <div class="hub-actions"><a class="${C.btn}" href="/guides">Открыть гайды</a><a class="${C.ghost}" href="/compare">Сравнить серверы</a></div></div>
+ <dl class="hub-stats"><div><dt>Гайды</dt><dd>${num(totals.guides)}</dd></div><div><dt>Серверы</dt><dd>${num(totals.servers)}</dd></div><div><dt>Позиции каталога</dt><dd>${num(totals.items)}</dd></div></dl>
 </section>
-<a href="/servers" class="${C.cardHover} mt-4"><div class="flex items-start justify-between"><div class="flex items-center gap-3 text-xl font-bold">${icon('server')}Серверы</div>${arrowLink}</div><p class="mt-3 text-sm text-white/60">Список всех серверов Majestic РП</p></a>
-<div class="mt-5 grid gap-5 md:grid-cols-2">${tiles.map(([h, i, t, d]) => `<a href="${h}" class="${C.cardHover}"><div class="flex items-start justify-between"><div class="flex items-center gap-3 text-xl font-bold">${icon(i)}${t}</div>${arrowLink}</div><p class="mt-3 text-sm text-white/60">${d}</p></a>`).join('')}</div>
-<h2 class="mb-5 mt-14 text-2xl font-extrabold">Гайды</h2>${await categoryGrid()}` });
+<section class="mt-10"><h2 class="mb-4 text-2xl font-extrabold">Разделы справочника</h2>
+<div class="hub-tiles">${tiles.map(([h, i, t, d]) => `<a href="${h}" class="hub-tile"><span class="hub-tile-icon" aria-hidden="true">${icon(i)}</span><div><h3>${t}</h3><p>${d}</p></div>${arrowLink}</a>`).join('')}</div></section>
+<section class="mt-10"><h2 class="mb-4 text-2xl font-extrabold">Недавние публикации</h2><div class="${C.card} py-1">${updates.map(g => `<div class="${C.row}"><div><a class="font-semibold hover:text-pink" href="/posts/${esc(g.slug)}">${esc(g.title)}</a><p class="${C.mute}">${esc(g.summary || '')}</p></div>${arrowLink}</div>`).join('')}</div></section>` });
 });
 
 // ---------- Гайды, категории, статьи, поиск ----------
-route('GET', '/guides', async (ctx) => render(ctx, { title: 'Гайды', description: 'Все гайды Majestic RP по категориям: подготовка, начало игры, банк, работы, лицензии, фракции и другие статьи вики.', path: '/guides', body: `<h1 class="${C.h1}">Гайды</h1>${searchBox('', 'mb-8 max-w-xl')}${await categoryGrid(2)}` }));
+route('GET', '/guides', async (ctx) => render(ctx, { title: 'Гайды', description: 'Все гайды Majestic RP по категориям: подготовка, начало игры, банк, работы, лицензии, фракции и другие статьи вики.', path: '/guides', body: `<div class="mb-4 flex flex-wrap items-start justify-between gap-3"><h1 class="${C.h1}">Гайды</h1><a class="${C.btn}" href="/guides/new">Предложить гайд</a></div>${searchBox('', 'mb-8 max-w-xl')}${await categoryGrid(2)}` }));
+route('GET', '/guides/new', async (ctx) => {
+  if (!ctx.user) return needLogin(ctx.res);
+  const [categories, drafts] = await Promise.all([
+    q('SELECT id, name FROM guide_categories ORDER BY sort_order'),
+    q("SELECT title, summary, body FROM guides WHERE author_id=? AND status='draft' ORDER BY id DESC", ctx.user.id),
+  ]);
+  return render(ctx, { title: 'Редактор гайда', path: '/guides', body: `
+<h1 class="${C.h1}">Редактор гайда</h1>
+<div class="grid gap-6 lg:grid-cols-[3fr_2fr]"><form method="post" class="${C.card}" action="/guides/new">
+ <label class="${C.label}">Название<input class="${C.input}" name="title" minlength="5" maxlength="100" required></label>
+ <label class="${C.label}">Категория<select class="${C.input} bg-ink" name="category" required>${categories.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></label>
+ <label class="${C.label}">Краткое описание<input class="${C.input}" name="summary" maxlength="240"></label>
+ <label class="${C.label}">Текст гайда<textarea class="${C.input}" name="body" minlength="30" maxlength="6000" rows="9" required></textarea></label>
+ <button class="${C.btn}">Сохранить черновик</button>
+</form>
+<section class="${C.card}"><h2 class="mb-3 text-xl font-bold">Мои черновики</h2>
+ ${drafts.map(d => `<details class="border-t border-white/15 py-3"><summary class="cursor-pointer font-semibold">${esc(d.title)}</summary><p class="${C.mute} mt-2">${esc(d.summary)}</p><p class="mt-2 whitespace-pre-wrap break-words">${esc(d.body)}</p></details>`).join('') || `<p class="${C.mute}">Черновиков пока нет.</p>`}
+</section></div>` });
+});
+route('POST', '/guides/new', async ({ res, user, body }) => {
+  if (!user) return needLogin(res);
+  const title = (body.title || '').trim(), summary = (body.summary || '').trim();
+  const text = (body.body || '').trim(), category = Number(body.category);
+  if (title.length < 5 || title.length > 100 || summary.length > 240 || text.length < 30 ||
+      text.length > 6000 || !Number.isSafeInteger(category) ||
+      !(await one('SELECT id FROM guide_categories WHERE id=?', category))) {
+    return go(res, '/guides/new', 'Проверьте название, категорию и длину текста.');
+  }
+  await run("INSERT INTO guides (slug,category_id,author_id,title,summary,body,status) VALUES (?,?,?,?,?,?,'draft')",
+    'draft-' + randomUUID(), category, user.id, title, summary || null, text);
+  return go(res, '/guides/new', 'Черновик сохранён');
+});
 route('GET', '/category/:id', async (ctx) => {
   const c = await one('SELECT * FROM guide_categories WHERE id=?', Number(ctx.params.id));
   if (!c) return notFound(ctx, 'Категория');
@@ -77,7 +120,7 @@ route('GET', '/posts/:slug', async (ctx) => {
   const g = await one("SELECT g.*, c.name cat, c.emoji FROM guides g JOIN guide_categories c ON c.id=g.category_id WHERE g.slug=? AND g.status='published'", ctx.params.slug);
   if (!g) return notFound(ctx, 'Статья');
   const { html: text, toc } = V.md(g.body);
-  const [prev, next, related] = [await one("SELECT slug, title FROM guides WHERE category_id=? AND sort_order<? ORDER BY sort_order DESC LIMIT 1", g.category_id, g.sort_order), await one("SELECT slug, title FROM guides WHERE category_id=? AND sort_order>? ORDER BY sort_order LIMIT 1", g.category_id, g.sort_order), await q("SELECT slug, title, views FROM guides WHERE category_id=? AND slug<>? AND status='published' ORDER BY views DESC LIMIT 4", g.category_id, g.slug)];
+  const [prev, next, related] = [await one("SELECT slug, title FROM guides WHERE category_id=? AND sort_order<? AND status='published' ORDER BY sort_order DESC LIMIT 1", g.category_id, g.sort_order), await one("SELECT slug, title FROM guides WHERE category_id=? AND sort_order>? AND status='published' ORDER BY sort_order LIMIT 1", g.category_id, g.sort_order), await q("SELECT slug, title, views FROM guides WHERE category_id=? AND slug<>? AND status='published' ORDER BY views DESC LIMIT 4", g.category_id, g.slug)];
   const stub = g.body.startsWith('Подробное описание');
   return render(ctx, { title: g.title, description: g.summary || `Гайд Majestic RP: ${g.title}.`, path: '/guides', body: `<a href="/category/${g.category_id}" class="${C.mute} hover:text-white">← ${g.emoji} ${esc(g.cat)}</a>
 <h1 class="${C.h1} mt-3">${esc(g.title)}${g.badge ? `<span class="${C.badge}">${g.badge}</span>` : ''}</h1>
@@ -90,9 +133,22 @@ ${related.length ? `<div class="${C.card} !p-5"><div class="mb-2 text-xs font-se
 <a class="${C.ghost} w-full text-center" href="${esc(g.source_url)}" rel="noopener">Источник на Majestic Вики</a></aside></div>` });
 });
 route('GET', '/search', async (ctx) => {
-  const s = (ctx.query.get('q') || '').trim();
-  const list = s ? await q("SELECT g.slug, g.title, g.summary, c.emoji, c.name cat FROM guides g JOIN guide_categories c ON c.id=g.category_id WHERE g.status='published' AND (g.title LIKE ? OR g.body LIKE ? OR g.summary LIKE ?) ORDER BY g.views DESC LIMIT 30", `%${s}%`, `%${s}%`, `%${s}%`) : [];
-  return render(ctx, { title: 'Поиск', noindex: true, path: '/guides', body: `<h1 class="${C.h1}">Поиск по гайдам</h1>${searchBox(s, 'mb-8 max-w-xl')}<div class="${C.card} py-2">${list.map((g) => `<div class="${C.row}"><div><a href="/posts/${g.slug}" class="font-semibold hover:text-pink">${esc(g.title)}</a><div class="${C.mute}">${esc(g.summary || '')}</div></div><span class="${C.tag}">${g.emoji} ${esc(g.cat)}</span></div>`).join('') || `<p class="py-4 ${C.mute}">${s ? 'Ничего не найдено. Попробуйте другое слово.' : 'Введите запрос в строку поиска.'}</p>`}</div>` });
+  const query = (ctx.query.get('q') || '').trim().slice(0, 100);
+  const term = '%' + query.replace(/[!%_]/g, '!$&') + '%';
+  const [guides, items, servers] = query ? await Promise.all([
+    q("SELECT slug, title, summary FROM guides WHERE status='published' AND (title LIKE ? ESCAPE '!' OR body LIKE ? ESCAPE '!') ORDER BY views DESC LIMIT 20", term, term),
+    q("SELECT i.name, i.price, c.slug FROM catalog_items i JOIN catalog_categories c ON c.id=i.category_id WHERE i.name LIKE ? ESCAPE '!' ORDER BY i.name LIMIT 10", term),
+    q("SELECT id, name, online FROM servers WHERE name LIKE ? ESCAPE '!' ORDER BY name LIMIT 10", term),
+  ]) : [[], [], []];
+  const result = (heading, rows) => rows.length ? `<section class="${C.card} py-4"><h2 class="text-xl font-bold">${heading}</h2>${rows.join('')}</section>` : '';
+  const row = (href, title, meta) => `<div class="${C.row}"><div><a class="font-semibold hover:text-pink" href="${href}">${esc(title)}</a><p class="${C.mute}">${esc(meta)}</p></div></div>`;
+  const sections = result('Гайды', guides.map(g => row('/posts/' + encodeURIComponent(g.slug), g.title, g.summary))) +
+    result('Каталог', items.map(i => row('/catalog/' + encodeURIComponent(i.slug), i.name, money(i.price)))) +
+    result('Серверы', servers.map(s => row('/compare?left=' + s.id, s.name, 'Онлайн по справочнику: ' + num(s.online))));
+  return render(ctx, { title: 'Поиск', noindex: true, path: '/guides', body: `
+<h1 class="${C.h1}">Поиск по справочнику</h1>
+${searchBox(query, 'mb-8 max-w-xl')}
+<div class="grid gap-4">${sections || `<p class="${C.mute}">${query ? 'Ничего не найдено.' : 'Введите название гайда, позиции каталога или сервера.'}</p>`}</div>` });
 });
 
 // ---------- Каталоги: бизнесы, недвижимость, транспорт; работы; серверы ----------
@@ -117,6 +173,18 @@ route('GET', '/catalog/:slug', async (ctx) => {
 <div class="${C.card} py-2">${items.map((i) => `<div class="${C.row}"><div><span class="font-semibold">${esc(i.name)}</span> <span class="${C.tag}">${esc(i.subtype)}</span><div class="${C.mute}">${esc(i.details || '')}</div></div><div class="flex items-center gap-4"><span class="font-bold text-pink">${money(i.price)}</span>${c.slug === 'businesses' ? `<a class="${C.ghost} !py-1.5" href="/calc?item=${i.id}">Посчитать</a>` : ''}</div></div>`).join('')}</div>
 <div class="mt-5 flex flex-wrap items-center gap-4 text-sm text-white/60"><span>Найдено ${total}</span><span>Страница ${page} из ${pages}</span>${page > 1 ? `<a class="${C.ghost} !py-1.5" href="${href({ page: page - 1 })}">Назад</a>` : ''}${page < pages ? `<a class="${C.ghost} !py-1.5" href="${href({ page: page + 1 })}">Вперёд</a>` : ''}</div>` });
 });
+route('GET', '/compare', async (ctx) => {
+  const servers = await q('SELECT id, name, online, opened_at, updated_at FROM servers ORDER BY name');
+  const [left, right] = ['left', 'right'].map((key, index) =>
+    servers.find(s => String(s.id) === ctx.query.get(key)) || servers[index]);
+  const select = (name, label, chosen) => `<label class="${C.label}">${label}<select name="${name}" class="${C.input} bg-ink">${servers.map(s => `<option value="${s.id}" ${s.id === chosen?.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label>`;
+  const card = (s) => `<section class="${C.card}"><h2 class="mb-5 text-2xl font-bold">${esc(s.name)}</h2><dl class="hub-metrics"><div><dt>Онлайн</dt><dd>${num(s.online)}</dd></div><div><dt>Дата открытия</dt><dd>${dateRu(s.opened_at) || '—'}</dd></div><div><dt>Данные обновлены</dt><dd>${dateRu(s.updated_at) || '—'}</dd></div></dl></section>`;
+  return render(ctx, { title: 'Сравнение серверов', path: '/compare', description: 'Сравните серверы Majestic RP по сохранённому онлайну, датам открытия и последнего обновления.', body: `
+<h1 class="${C.h1}">Сравнение серверов</h1>
+<p class="${C.mute} mb-6">Онлайн указан на дату обновления данных.</p>
+${left && right ? `<form class="${C.card} mb-6" method="get" action="/compare"><div class="grid gap-4 sm:grid-cols-2">${select('left','Первый сервер',left)}${select('right','Второй сервер',right)}</div><button class="${C.btn}">Сравнить</button></form><div class="grid gap-4 sm:grid-cols-2">${card(left)}${card(right)}</div>` : `<p class="${C.mute}">Для сравнения нужны два сервера.</p>`}` });
+});
+
 route('GET', '/jobs', async (ctx) => {
   const legal = ctx.query.get('legal') === '0' ? 0 : ctx.query.get('legal') === '1' ? 1 : null;
   const jobs = await q(`SELECT * FROM jobs ${legal === null ? '' : 'WHERE is_legal = ?'} ORDER BY is_legal DESC, min_level, name`, ...(legal === null ? [] : [legal]));
@@ -315,12 +383,12 @@ route('POST', '/register', async ({ res, body }) => {
 route('GET', '/robots.txt', ({ res }) => {
   // Закрыты от сканирования только служебные и закрытые (после входа) адреса. Страницы с noindex
   // (/login, /register, /search) НЕ закрываются здесь, иначе робот не увидит метатег noindex.
-  const txt = ['User-agent: *', 'Disallow: /api/', 'Disallow: /applications', 'Disallow: /leader', 'Disallow: /characters', '', `Sitemap: ${V.SITE_URL()}/sitemap.xml`, ''].join('\n');
+  const txt = ['User-agent: *', 'Disallow: /api/', 'Disallow: /applications', 'Disallow: /leader', 'Disallow: /characters', 'Disallow: /guides/new', '', `Sitemap: ${V.SITE_URL()}/sitemap.xml`, ''].join('\n');
   res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end(txt);
 });
 route('GET', '/sitemap.xml', async ({ res }) => {
   const base = V.SITE_URL();
-  const urls = ['/', '/guides', '/calc', '/orgs', '/servers', '/jobs', '/events'].map((p) => ({ p }));
+  const urls = ['/', '/guides', '/calc', '/orgs', '/servers', '/jobs', '/events', '/compare'].map((p) => ({ p }));
   for (const c of await q('SELECT slug FROM catalog_categories ORDER BY id')) urls.push({ p: `/catalog/${c.slug}` });
   for (const c of await q('SELECT id FROM guide_categories ORDER BY sort_order')) urls.push({ p: `/category/${c.id}` });
   for (const o of await q('SELECT slug FROM organizations ORDER BY id')) urls.push({ p: `/orgs/${o.slug}` });
@@ -345,7 +413,7 @@ route('GET', '/api/guides', async ({ res }) => json(res, await q("SELECT slug, t
 const readBody = (req) => new Promise((resolve) => { let d = ''; req.on('data', (c) => { d += c; if (d.length > 1e5) req.destroy(); }); req.on('end', () => resolve(Object.fromEntries(new URLSearchParams(d)))); });
 const cookies = (req) => Object.fromEntries((req.headers.cookie || '').split(';').map((c) => c.trim().split(/=(.*)/s).slice(0, 2)).filter((x) => x[0]));
 const MIME = { '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp' };
-const ROOT = path.join(__dirname, '..');
+const ROOT = __dirname;
 function serveStatic(url, res) {
   let file = null, type = null;
   if (url.pathname === '/app.css') { file = path.join(ROOT, 'public', 'app.css'); type = 'text/css; charset=utf-8'; }
