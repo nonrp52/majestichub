@@ -1,0 +1,5 @@
+# Generated browser diagnostics and compiled CSS are excluded from language statistics.
+docs/audit/reports/*.html linguist-generated=true
+docs/audit/interactions-events.json linguist-generated=true
+deploy/ci-evidence/**/*.xml linguist-generated=true
+public/app.css linguist-generated=true

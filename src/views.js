@@ -1,6 +1,6 @@
 'use strict';
-// Серверные шаблоны страниц. Оформление — классы Tailwind CSS (стиль Majestic Вики).
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// Серверные шаблоны страниц. Оформление - классы Tailwind CSS (стиль Majestic Вики).
+const esc = (s) => String(s ?? '').replace(/[\u2013\u2014]/g, '-').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const money = (n) => '$' + Number(n).toLocaleString('ru-RU').replace(/\u00a0/g, ' ');
 const num = (n) => Number(n).toLocaleString('ru-RU').replace(/\u00a0/g, ' ');
 const dateRu = (s) => (s ? String(s).slice(0, 10).split('-').reverse().join('.') : '');
@@ -48,7 +48,7 @@ const NAV = [['/guides', 'Гайды'], ['/servers', 'Серверы'], ['/compa
 const CATALOGS = [['/catalog/realties', 'Недвижимость', 'home'], ['/catalog/businesses', 'Бизнесы', 'case'], ['/catalog/vehicles', 'Транспорт', 'car'], ['/jobs', 'Работы', 'tools'], ['/servers', 'Серверы', 'server']];
 
 const SITE_URL = () => (process.env.SITE_URL || `http://localhost:${Number(process.env.PORT) || 3000}`).replace(/\/$/, '');
-const DEFAULT_DESC = 'Majestic Hub — вики-помощник игрока Majestic RP: гайды, каталоги цен, калькулятор окупаемости бизнеса, организации и серверы.';
+const DEFAULT_DESC = 'Majestic Hub - вики-помощник игрока Majestic RP: гайды, каталоги цен, калькулятор окупаемости бизнеса, организации и серверы.';
 
 function layout({ title, body, user, path = '/', msg, images = {}, description, noindex = false, canonical }) {
   const logo = asset(images.logo?.path || 'site/logo.png');
@@ -61,15 +61,15 @@ function layout({ title, body, user, path = '/', msg, images = {}, description, 
     ? `<form method="post" action="/logout"><button class="${C.ghost}" title="Выйти">${esc(user.username)} · выйти</button></form>`
     : `<a href="/login" class="${C.btn}">Войти</a>`;
   return `<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#0e1420"><title>${esc(title)} — Majestic Hub</title>
+<meta name="theme-color" content="#0e1420"><title>${esc(title)} - Majestic Hub</title>
 <meta name="description" content="${esc(desc)}">${noindex ? '\n<meta name="robots" content="noindex, nofollow">' : `\n<link rel="canonical" href="${esc(SITE_URL() + (canonical ?? path))}">`}
-<meta property="og:title" content="${esc(title)} — Majestic Hub"><meta property="og:type" content="website"><meta property="og:url" content="${esc(SITE_URL() + (canonical ?? path))}"><meta property="og:image" content="${esc(SITE_URL() + '/assets/site/logo.png')}"><meta property="og:image:alt" content="Логотип Majestic Hub"><meta property="og:description" content="${esc(desc)}"><meta property="og:site_name" content="Majestic Hub">
+<meta property="og:title" content="${esc(title)} - Majestic Hub"><meta property="og:type" content="website"><meta property="og:url" content="${esc(SITE_URL() + (canonical ?? path))}"><meta property="og:image" content="${esc(SITE_URL() + '/assets/site/logo.png')}"><meta property="og:image:alt" content="Логотип Majestic Hub"><meta property="og:description" content="${esc(desc)}"><meta property="og:site_name" content="Majestic Hub">
 <link rel="icon" href="${logo}"><link rel="stylesheet" href="/app.css"></head>
 <body class="min-h-screen bg-ink font-sans text-white antialiased">
 <a class="sr-only focus:not-sr-only focus:inline-block focus:p-3" href="#main-content">К содержимому</a>
 <header class="hub-header">
 <div class="hub-top">
- <a href="/" class="hub-brand" aria-label="Majestic Hub — главная"><span aria-hidden="true">M</span>Majestic <b>Hub</b></a>
+ <a href="/" class="hub-brand" aria-label="Majestic Hub - главная"><span aria-hidden="true">M</span>Majestic <b>Hub</b></a>
  <form action="/search" method="get" role="search" class="hub-search"><label class="sr-only" for="top-search">Поиск по справочнику</label><input id="top-search" name="q" placeholder="Поиск по справочнику" required maxlength="100"><button aria-label="Найти">${icon('search')}</button></form>
  <div class="hub-auth">${auth}</div>
 </div>

@@ -65,14 +65,14 @@ test('подделанная cookie не даёт доступ', async () => {
   assert.strictEqual(r.status, 303);
 });
 
-// ---------- SEO (практическая 70–71 и аудит 79–80) ----------
+// ---------- SEO (практическая 70-71 и аудит 79-80) ----------
 test('robots.txt: закрывает API и закрытые разделы, содержит Sitemap', async () => {
   const r = await fetch(base + '/robots.txt');
   assert.strictEqual(r.status, 200);
   const t = await r.text();
   assert.match(t, /Disallow: \/api\//);
   assert.match(t, /Sitemap: https?:\/\/.+\/sitemap\.xml/);
-  // страницы с noindex нельзя закрывать в robots.txt — иначе робот не увидит метатег
+  // страницы с noindex нельзя закрывать в robots.txt - иначе робот не увидит метатег
   assert.doesNotMatch(t, /Disallow: \/login/);
 });
 test('sitemap.xml: абсолютные адреса, есть статьи, нет закрытых страниц', async () => {
