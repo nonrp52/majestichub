@@ -28,7 +28,7 @@ services:
 
   migrate:
     <<: *app
-    command: ["npm", "run", "db:supabase"]
+    command: ["npm", "run", "db:setup"]
     healthcheck:
       disable: true
     depends_on:

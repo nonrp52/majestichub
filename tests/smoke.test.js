@@ -6,22 +6,17 @@ const assert = require('node:assert');
 const { spawn, spawnSync } = require('node:child_process');
 const path = require('node:path');
 const { once } = require('node:events');
-const fs = require('node:fs');
-const os = require('node:os');
-
 const root = path.join(__dirname, '..');
-const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'majestic-test-'));
-const dbPath = path.join(tempDir, 'majestic.db');
-const env = { ...process.env, DB_PATH: dbPath, DATABASE_URL: process.env.TEST_DATABASE_URL || '', HOST: '127.0.0.1', SITE_URL: 'http://localhost:3999', PORT: '3999', SESSION_SECRET: 'test-secret' };
-const flags = ['--disable-warning=ExperimentalWarning'];
+const databaseUrl = process.env.TEST_DATABASE_URL;
+const env = { ...process.env, DATABASE_URL: databaseUrl, HOST: '127.0.0.1', SITE_URL: 'http://localhost:3999', PORT: '3999', SESSION_SECRET: 'test-secret' };
 const base = 'http://localhost:3999';
 let server;
 
 before(async () => {
-  const setup = env.DATABASE_URL ? 'scripts/setup-db.js' : 'db/init.js';
-  const init = spawnSync('node', [...flags, setup], { cwd: root, env });
+  assert.ok(databaseUrl, 'Задайте TEST_DATABASE_URL для отдельной тестовой базы PostgreSQL');
+  const init = spawnSync(process.execPath, ['scripts/setup-db.js'], { cwd: root, env });
   assert.strictEqual(init.status, 0, init.stderr.toString());
-  server = spawn('node', [...flags, 'server.js'], { cwd: root, env });
+  server = spawn(process.execPath, ['server.js'], { cwd: root, env });
   for (let i = 0; i < 50; i++) {
     try { if ((await fetch(base + '/api/health')).ok) return; } catch { /* сервер ещё запускается */ }
     await new Promise((r) => setTimeout(r, 100));
@@ -34,13 +29,12 @@ after(async () => {
     server.kill();
     await exit;
   }
-  fs.rmSync(tempDir, { recursive: true, force: true });
 });
 
 test('API здоровья отвечает ok', async () => {
   const health = await (await fetch(base + '/api/health')).json();
   assert.strictEqual(health.status, 'ok');
-  assert.strictEqual(health.db, env.DATABASE_URL ? 'postgres' : 'sqlite');
+  assert.strictEqual(health.db, 'postgres');
 });
 test('данные вики: 72 позиции каталога, 109 статей, 20 серверов', async () => {
   assert.strictEqual((await (await fetch(base + '/api/catalog')).json()).length, 72);

@@ -1,4 +1,4 @@
--- Majestic Hub: реляционная схема (PostgreSQL / Supabase). Запуск: npm run db:supabase
+-- Majestic Hub: реляционная схема (PostgreSQL / Supabase). Запуск: npm run db:setup
 CREATE SCHEMA majestic_hub;
 REVOKE ALL ON SCHEMA majestic_hub FROM PUBLIC;
 SET LOCAL search_path TO majestic_hub;

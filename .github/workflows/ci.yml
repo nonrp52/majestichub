@@ -40,9 +40,6 @@ jobs:
       - name: Build CSS
         run: npm run build:css
 
-      - name: Test SQLite
-        run: npm test
-
       - name: Test PostgreSQL
         run: npm test
         env:
