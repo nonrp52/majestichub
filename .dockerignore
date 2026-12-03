@@ -14,7 +14,7 @@ deploy/certs/
 
 # Не нужно для запуска
 *.md
-test/
+tests/
 docs/
 deploy/
 Скрины_64-66/
@@ -22,4 +22,4 @@ deploy/
 .DS_Store
 
 public/app.css
-#U*/
+screenshots/

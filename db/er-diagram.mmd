@@ -1,0 +1,175 @@
+erDiagram
+    users {
+        bigint id PK
+        text username
+        text email
+        text password_hash
+        text role
+        timestamptz created_at
+    }
+    servers {
+        bigint id PK
+        text name
+        bigint online
+        date, opened_at
+        text, icon_path
+        date updated_at
+    }
+    site_images {
+        text key PK
+        text path
+        text alt
+    }
+    organizations {
+        bigint id PK
+        text slug
+        text short_name
+        text name
+        text type
+        text description
+        text requirements
+        bigint is_recruiting
+        bigint requires_certs
+        bigint leader_id FK
+        text source_url
+    }
+    departments {
+        bigint id PK
+        bigint organization_id FK
+        text name
+    }
+    characters {
+        bigint id PK
+        bigint user_id FK
+        bigint server_id FK
+        text name
+        bigint age
+        bigint level
+        text, bio
+        bigint has_physical_cert
+        bigint has_mental_cert
+    }
+    memberships {
+        bigint id PK
+        bigint character_id FK
+        bigint organization_id FK
+        bigint department_id FK
+        text, assign_comment
+        bigint assigned_by FK
+        date joined_at
+    }
+    applications {
+        bigint id PK
+        bigint character_id FK
+        bigint organization_id FK
+        text message
+        text status
+        timestamptz created_at
+        timestamptz, decided_at
+    }
+    catalog_categories {
+        bigint id PK
+        text slug
+        text name
+    }
+    catalog_items {
+        bigint id PK
+        bigint category_id FK
+        text name
+        text subtype
+        bigint price
+        text, details
+        date price_updated_at
+    }
+    properties {
+        bigint id PK
+        bigint character_id FK
+        bigint item_id FK
+        bigint purchase_price
+        date purchased_at
+    }
+    transactions {
+        bigint id PK
+        bigint character_id FK
+        text kind
+        bigint amount
+        text, note
+        timestamptz created_at
+    }
+    calculations {
+        bigint id PK
+        bigint user_id FK
+        bigint item_id FK
+        bigint investment
+        bigint income_per_day
+        bigint expense_per_day
+        bigint payback_days
+        timestamptz created_at
+    }
+    guide_categories {
+        bigint id PK
+        text emoji
+        text name
+        text subtitle
+        bigint sort_order
+    }
+    guides {
+        bigint id PK
+        text slug
+        bigint category_id FK
+        bigint author_id FK
+        text title
+        text, summary
+        text body
+        text badge
+        bigint views
+        bigint likes
+        bigint reading_minutes
+        date, published_at
+        text, source_url
+        text status
+        bigint sort_order
+    }
+    jobs {
+        bigint id PK
+        text name
+        bigint min_level
+        text, prerequisite
+        bigint is_legal
+        text guide_slug
+    }
+    events {
+        bigint id PK
+        text title
+        text kind
+        text period_label
+        text, description
+        bigint guide_id FK
+        bigint created_by FK
+    }
+    user_events {
+        bigint user_id FK
+        bigint event_id FK
+    }
+    users |o--o{ organizations : leader_id
+    organizations ||--o{ departments : organization_id
+    users ||--o{ characters : user_id
+    servers ||--o{ characters : server_id
+    characters ||--o| memberships : character_id
+    organizations ||--o{ memberships : organization_id
+    departments |o--o{ memberships : department_id
+    users |o--o{ memberships : assigned_by
+    characters ||--o{ applications : character_id
+    organizations ||--o{ applications : organization_id
+    catalog_categories ||--o{ catalog_items : category_id
+    characters ||--o{ properties : character_id
+    catalog_items ||--o{ properties : item_id
+    characters ||--o{ transactions : character_id
+    users ||--o{ calculations : user_id
+    catalog_items |o--o{ calculations : item_id
+    guide_categories ||--o{ guides : category_id
+    users |o--o{ guides : author_id
+    guides |o--o{ events : guide_id
+    users |o--o{ events : created_by
+    users ||--o{ user_events : user_id
+    events ||--o{ user_events : event_id

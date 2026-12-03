@@ -27,12 +27,29 @@ npm start
 
 1. Установите зависимости командой `npm ci`.
 2. В корневом `.env` задайте `DATABASE_URL`, `SITE_URL` и случайный `SESSION_SECRET`. В Supabase возьмите PostgreSQL URI прямого подключения. Для TLS используйте доверенный CA и `sslmode=verify-full` в URI либо путь к CA в `DATABASE_CA_FILE` без параметров SSL в URI.
-3. Выполните `npm run db:supabase`, чтобы создать схему и загрузить демонстрационные данные. Для импорта существующей SQLite в пустую целевую схему используйте `npm run db:supabase -- --from-sqlite db/majestic_hub.db` вместо первоначальной загрузки демоданных.
+3. Выполните `npm run db:setup`, чтобы создать схему и загрузить демонстрационные данные. Для импорта существующей SQLite в пустую целевую схему используйте `npm run db:setup -- --from-sqlite db/majestic_hub.db` вместо первоначальной загрузки демоданных.
 4. Выполните `npm run build:css` и `npm start`. Ответ `/api/health` содержит `"db":"postgres"`.
 
 В качестве образца использован [NoNeme-netizen/vebka_64-66](https://github.com/NoNeme-netizen/vebka_64-66), коммит `3c85c81`. Как в образце, реляционная структура, начальные данные и доступ к СУБД управляются на сервере. Схема `majestic_hub` содержит 18 таблиц вики с внешними ключами, индексами и RLS. Подключение выполняется через серверный PostgreSQL-драйвер. Существующую схему Majestic Hub в `public` команда установки переносит в `majestic_hub` одной транзакцией. Повторный запуск для готовой схемы безопасен.
 
 В SQLite остаётся исходная локальная база из архива. Импорт сохраняет записи, идентификаторы, хеши паролей и связи. Схема PostgreSQL, начальные данные и перенос из `public` находятся в каталоге `supabase/`. Картинки по умолчанию отдаются из `assets/`. Команда `npm run assets:upload` и переменные `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `ASSETS_BASE_URL` нужны при использовании Supabase Storage.
+
+## Структура проекта
+
+```text
+.github/workflows/ci.yml   CI, тестовый деплой и публикация GHCR
+server.js                 маршруты HTML и REST API
+src/                      шаблоны, авторизация, слой доступа к БД и Tailwind CSS
+db/                       локальная SQLite, вспомогательные файлы и ER-диаграмма
+supabase/                 PostgreSQL: схема, данные и миграция
+scripts/setup-db.js       установка PostgreSQL и импорт SQLite
+tests/                    автоматические проверки
+screenshots/              актуальные скриншоты интерфейса
+design-reference/         карта экранов и принципы интерфейса
+deploy/                   Docker Compose, nginx и HTTPS
+```
+
+[ER-диаграмма базы](db/er-diagram.mmd) содержит 18 таблиц Majestic Hub. На сайте работают сравнение серверов, поиск по гайдам, каталогу и серверам, редактор гайдов с личными черновиками. Скриншоты и список маршрутов находятся в [карте экранов](design-reference/README.md).
 
 ## Практические работы
 
