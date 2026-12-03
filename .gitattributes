@@ -3,4 +3,5 @@ docs/audit/reports/*.html linguist-generated=true
 docs/audit/interactions-events.json linguist-generated=true
 deploy/ci-evidence/**/*.xml linguist-generated=true
 public/app.css linguist-generated=true
-supabase/*.sql linguist-language=PLpgSQL
+# Database schema, migrations and seed data are excluded from the app language chart.
+supabase/*.sql linguist-detectable=false
