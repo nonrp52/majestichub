@@ -30,6 +30,7 @@ async function setup() {
       } else {
         await client.query(read('schema.sql'));
         await client.query(read('seed.sql').replaceAll('{{HASH}}', hashPassword('demo1234')));
+        await client.query(read('complete-starter-guides.sql'));
       }
       await client.query('COMMIT');
       console.log('Схема majestic_hub готова');

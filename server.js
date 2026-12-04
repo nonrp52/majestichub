@@ -125,12 +125,12 @@ route('GET', '/posts/:slug', async (ctx) => {
   return render(ctx, { title: g.title, description: g.summary || `Гайд Majestic RP: ${g.title}.`, path: '/guides', body: `<a href="/category/${g.category_id}" class="${C.mute} hover:text-white">← ${g.emoji} ${esc(g.cat)}</a>
 <h1 class="${C.h1} mt-3">${esc(g.title)}${g.badge ? `<span class="${C.badge}">${g.badge}</span>` : ''}</h1>
 <div class="mb-8 flex flex-wrap gap-5 text-sm text-white/60">${g.views ? `<span>${num(g.views)} ${plural(g.views, ['просмотр', 'просмотра', 'просмотров'])}</span>` : ''}${g.likes ? `<span>${g.likes} ${plural(g.likes, ['лайк', 'лайка', 'лайков'])}</span>` : ''}${g.published_at ? `<span>Публикация от ${dateRu(g.published_at)}</span>` : ''}</div>
-<div class="grid gap-10 lg:grid-cols-[1fr_260px]"><article class="max-w-3xl">${g.summary ? `<p class="text-lg font-medium text-white/90">${esc(g.summary)}</p>` : ''}${stub ? `<div class="${C.card} my-4"><p class="text-white/70">${esc(g.body)}</p><a class="${C.btn} mt-4" href="${esc(g.source_url)}" rel="noopener">Открыть на Majestic Вики</a></div>` : text}
+<div class="grid gap-10 lg:grid-cols-[1fr_260px]"><article class="max-w-3xl">${g.summary ? `<p class="text-lg font-medium text-white/90">${esc(g.summary)}</p>` : ''}${stub ? `<div class="${C.card} my-4"><p class="text-white/70">Подробный гайд ещё готовится.</p></div>` : text}
 <div class="mt-12 flex justify-between gap-4 border-t border-white/10 pt-6 text-sm">${prev ? `<a class="hover:text-pink" href="/posts/${prev.slug}">← ${esc(prev.title)}</a>` : '<span></span>'}${next ? `<a class="text-right hover:text-pink" href="/posts/${next.slug}">${esc(next.title)} →</a>` : ''}</div></article>
 <aside class="space-y-4 text-sm"><div class="${C.card} !p-5"><div class="text-xs font-semibold uppercase text-white/60">Категория</div><div class="mt-1 font-semibold">${g.emoji} ${esc(g.cat)}</div><div class="mt-4 text-xs font-semibold uppercase text-white/60">Время чтения</div><div class="mt-1 font-semibold">${g.reading_minutes} ${plural(g.reading_minutes, ['минута', 'минуты', 'минут'])}</div></div>
 ${toc.length ? `<div class="${C.card} !p-5"><div class="mb-2 text-xs font-semibold uppercase text-white/60">Содержание статьи</div>${toc.map((t) => `<a class="block py-1 text-white/70 hover:text-pink" href="#${t.id}">${esc(t.title)}</a>`).join('')}</div>` : ''}
 ${related.length ? `<div class="${C.card} !p-5"><div class="mb-2 text-xs font-semibold uppercase text-white/60">Похожие материалы</div>${related.map((r) => `<a class="block py-1 text-white/70 hover:text-pink" href="/posts/${r.slug}">${esc(r.title)}</a>`).join('')}</div>` : ''}
-<a class="${C.ghost} w-full text-center" href="${esc(g.source_url)}" rel="noopener">Источник на Majestic Вики</a></aside></div>` });
+</aside></div>` });
 });
 route('GET', '/search', async (ctx) => {
   const query = (ctx.query.get('q') || '').trim().slice(0, 100);
